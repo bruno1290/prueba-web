@@ -2,7 +2,7 @@ import { GraduationCap, ShieldCheck } from 'lucide-react';
 import { STATS } from '../data/stats';
 
 // Para poner tu foto: súbela a /public/bruno.jpg y cambia PHOTO a '/bruno.jpg'.
-const PHOTO: string | null = null;
+const PHOTO: string | null = '/bruno.jpg';
 
 export default function About() {
   return (
@@ -13,7 +13,7 @@ export default function About() {
         <div className="bg-white rounded-2xl shadow-sm p-8 md:p-10 grid grid-cols-1 md:grid-cols-[180px_1fr] gap-8 items-center">
           <div className="mx-auto">
             {PHOTO ? (
-              <img src={PHOTO} alt="Bruno Nattino" className="w-40 h-40 rounded-full object-cover" />
+              <img src={PHOTO} alt="Bruno Nattino" className="w-40 h-40 rounded-full object-cover object-top" />
             ) : (
               <div className="w-40 h-40 rounded-full bg-[#00D563] text-white text-5xl font-bold flex items-center justify-center">BN</div>
             )}
