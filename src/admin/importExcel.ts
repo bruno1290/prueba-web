@@ -55,6 +55,9 @@ async function importPrices(wb: XLSX.WorkBook): Promise<string> {
   const rows: Record<string, unknown>[] = [];
 
   const av = wb.Sheets['Avisos'];
+  // Columna opcional "Publicado" (fecha del aviso) para respetar la ventana de 45 días.
+  let listedCol = -1;
+  for (let c = 0; c < 12; c++) if (/public/i.test(String(val(av, 0, c) ?? ''))) listedCol = c;
   for (let r = 1; r <= lastRow(av); r++) {
     const model = val(av, r, 0);
     const price = Number(val(av, r, 2));
@@ -64,6 +67,7 @@ async function importPrices(wb: XLSX.WorkBook): Promise<string> {
       source: 'marketplace', model: String(model).trim(), storage_gb: gb(val(av, r, 1)), price,
       battery: pct(val(av, r, 3)), comuna: val(av, r, 4), title,
       url: link(av, r, 6) ?? `sin-link:marketplace:${model}:${price}:${title}`, captured_at: captured, active: true,
+      listed_at: listedCol >= 0 ? toDate(val(av, r, listedCol)) : null,
     });
   }
 
