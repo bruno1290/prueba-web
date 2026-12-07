@@ -33,10 +33,14 @@ export default function About() {
           </div>
         </div>
 
-        <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
+        <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 text-center">
           <div className="bg-white rounded-2xl shadow-sm p-6">
             <div className="text-4xl font-bold text-gray-900">+{STATS.devices}</div>
             <p className="text-gray-600 mt-1">equipos Apple comprados y vendidos</p>
+          </div>
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <div className="text-4xl font-bold text-gray-900">+{STATS.clients}</div>
+            <p className="text-gray-600 mt-1">clientes que nos compraron o vendieron</p>
           </div>
           <div className="bg-white rounded-2xl shadow-sm p-6">
             <div className="text-4xl font-bold text-gray-900">{STATS.years} años</div>

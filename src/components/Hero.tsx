@@ -41,7 +41,7 @@ export default function Hero() {
         </div>
 
         <p className="mt-8 text-center text-gray-500">
-          <b className="text-gray-900">+{STATS.devices} equipos</b> comprados · <b className="text-gray-900">{STATS.years} años</b> de experiencia
+          <b className="text-gray-900">+{STATS.devices} equipos</b> comprados · <b className="text-gray-900">+{STATS.clients} clientes</b> · <b className="text-gray-900">{STATS.years} años</b> de experiencia
         </p>
 
         <div className="mt-16 grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
