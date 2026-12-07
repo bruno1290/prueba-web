@@ -57,7 +57,7 @@ async function importPrices(wb: XLSX.WorkBook): Promise<string> {
   const av = wb.Sheets['Avisos'];
   // Columna opcional "Publicado" (fecha del aviso) para respetar la ventana de 45 días.
   let listedCol = -1;
-  for (let c = 0; c < 12; c++) if (/public/i.test(String(val(av, 0, c) ?? ''))) listedCol = c;
+  for (let c = 0; c < 12 && listedCol < 0; c++) if (/^publicado$/i.test(String(val(av, 0, c) ?? '').trim())) listedCol = c;
   for (let r = 1; r <= lastRow(av); r++) {
     const model = val(av, r, 0);
     const price = Number(val(av, r, 2));
@@ -82,12 +82,32 @@ async function importPrices(wb: XLSX.WorkBook): Promise<string> {
         source: 'market19', model: modelFrom(prod) ?? prod, storage_gb: gb(prod), price,
         battery: pct(val(m19, r, 2)), title: prod, condition: val(m19, r, 3),
         url: link(m19, r, 5) ?? `sin-link:market19:${prod}:${price}`, captured_at: captured, active: true,
+        listed_at: toDate(val(m19, r, 6)),
+      });
+    }
+  }
+
+  // Posts de Instagram de Market19: Fecha post, Estado, Equipo, Precio, Batería %, Post.
+  const m19ig = wb.Sheets['Market19 Instagram'];
+  if (m19ig) {
+    for (let r = 1; r <= lastRow(m19ig); r++) {
+      const equipo = String(val(m19ig, r, 2) ?? '');
+      const price = Number(val(m19ig, r, 3));
+      const estado = String(val(m19ig, r, 1) ?? '').toLowerCase();
+      if (!equipo || !price || estado.includes('vend')) continue;
+      const post = link(m19ig, r, 5);
+      rows.push({
+        source: 'market19', model: modelFrom(equipo) ?? equipo, storage_gb: gb(equipo), price,
+        battery: pct(val(m19ig, r, 4)), title: equipo, condition: 'Instagram',
+        url: post ?? `sin-link:market19ig:${equipo}:${price}:${val(m19ig, r, 0)}`, captured_at: captured, active: true,
+        listed_at: toDate(val(m19ig, r, 0)),
       });
     }
   }
 
   // Avisos de revisiones anteriores dejan de contar; los de hoy se insertan o actualizan.
-  const off = await supabase.from('market_listings').update({ active: false }).lt('captured_at', captured).eq('active', true);
+  // También desactiva una importación anterior del mismo día, por si la planilla se corrigió.
+  const off = await supabase.from('market_listings').update({ active: false }).lte('captured_at', captured).eq('active', true);
   if (off.error) throw off.error;
   for (let i = 0; i < rows.length; i += 200) {
     const { error } = await supabase
