@@ -4,6 +4,7 @@ import { useState } from 'react';
 const links = [
   { id: 'como-funciona', label: 'Cómo funciona' },
   { id: 'cotiza', label: 'Cotiza tu equipo' },
+  { id: 'quienes-somos', label: 'Quiénes somos' },
   { id: 'contact', label: 'Contacto' },
 ];
 
