@@ -3,6 +3,7 @@ import Header from './components/Header';
 import Hero from './components/Hero';
 import HowItWorks from './components/HowItWorks';
 import QuoteForm from './components/QuoteForm';
+import About from './components/About';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
 
@@ -23,6 +24,7 @@ function App() {
       <Hero />
       <HowItWorks />
       <QuoteForm />
+      <About />
       <Contact />
       <Footer />
     </div>

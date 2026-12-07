@@ -1,5 +1,6 @@
 import { ShieldCheck, Zap, BadgeDollarSign, Instagram, MessageCircle } from 'lucide-react';
 import { INSTAGRAM_URL, whatsappLink } from '../lib/contact';
+import { STATS } from '../data/stats';
 
 const features = [
   { icon: ShieldCheck, title: 'Venta segura', text: 'Sin desconocidos de Marketplace. Revisamos el equipo y pagamos al momento.' },
@@ -39,7 +40,11 @@ export default function Hero() {
           </a>
         </div>
 
-        <div className="mt-20 grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
+        <p className="mt-8 text-center text-gray-500">
+          <b className="text-gray-900">+{STATS.devices} equipos</b> comprados · <b className="text-gray-900">{STATS.years} años</b> de experiencia
+        </p>
+
+        <div className="mt-16 grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
           {features.map(({ icon: Icon, title, text }) => (
             <div key={title} className="bg-gray-50 rounded-2xl p-8 text-center hover:shadow-xl transition-shadow">
               <div className="w-16 h-16 bg-[#00D563] rounded-full flex items-center justify-center mx-auto mb-4">
