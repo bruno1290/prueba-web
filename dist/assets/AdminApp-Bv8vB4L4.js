@@ -1,0 +1,1 @@
+import{r as e,j as t}from"./index-BKRyl2fr.js";new Date().toISOString().slice(0,10);function a(){return e.useState(null),e.useState(!1),e.useEffect(()=>{},[]),t.jsx("div",{className:"min-h-screen flex items-center justify-center p-8 text-center text-gray-600",children:"Falta configurar Supabase (VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en Vercel)."})}export{a as default};
