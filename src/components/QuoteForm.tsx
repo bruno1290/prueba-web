@@ -1,24 +1,41 @@
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { whatsappLink } from '../lib/contact';
+import { DEVICES, REPLACED_PARTS } from '../data/devices';
 
+type Kind = keyof typeof DEVICES;
+const OTHER = 'Otro';
 const inputClass =
-  'w-full rounded-xl border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#00D563]';
+  'w-full rounded-xl border border-gray-300 bg-white px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#00D563]';
+const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 export default function QuoteForm() {
-  const [form, setForm] = useState({ equipo: 'iPhone', modelo: '', capacidad: '', bateria: '', detalles: '', comuna: '' });
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setForm({ ...form, [k]: e.target.value });
+  const [kind, setKind] = useState<Kind>('iPhone');
+  const [model, setModel] = useState('');
+  const [otherModel, setOtherModel] = useState('');
+  const [capacity, setCapacity] = useState('');
+  const [battery, setBattery] = useState('');
+  const [details, setDetails] = useState('');
+  const [replaced, setReplaced] = useState<'' | 'No' | 'Sí'>('');
+  const [parts, setParts] = useState<string[]>([]);
+  const [otherPart, setOtherPart] = useState('');
+
+  const models = Object.keys(DEVICES[kind]);
+  const capacities = model && model !== OTHER ? DEVICES[kind][model] : ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB'];
+
+  const togglePart = (p: string) => setParts((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    const modelo = model === OTHER ? otherModel : model;
+    const cambiadas = [...parts, otherPart.trim()].filter(Boolean).join(', ');
     const lines = [
       'Hola Dropped, quiero vender mi equipo:',
-      `• Equipo: ${form.equipo} ${form.modelo}`.trim(),
-      form.capacidad && `• Capacidad: ${form.capacidad}`,
-      form.bateria && `• Batería: ${form.bateria}%`,
-      form.comuna && `• Comuna: ${form.comuna}`,
-      form.detalles && `• Detalles: ${form.detalles}`,
+      `Modelo: ${modelo}`,
+      `Capacidad: ${capacity}`,
+      kind !== 'MacBook' || battery ? `% Salud batería: ${battery}%` : '',
+      `Detalles: ${details.trim() || 'Sin detalles'}`,
+      `Piezas cambiadas: ${replaced === 'Sí' ? `Sí (${cambiadas || 'no especificó'})` : 'No'}`,
     ].filter(Boolean);
     window.open(whatsappLink(lines.join('\n')), '_blank', 'noopener');
   };
@@ -29,25 +46,96 @@ export default function QuoteForm() {
         <h2 className="text-4xl md:text-5xl font-bold text-gray-900 text-center mb-4">Cotiza tu equipo</h2>
         <p className="text-center text-gray-600 mb-10">Completa los datos y te llega el mensaje listo a WhatsApp.</p>
 
-        <form onSubmit={submit} className="bg-gray-50 rounded-2xl p-8 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <select value={form.equipo} onChange={set('equipo')} className={inputClass}>
-              <option>iPhone</option>
-              <option>MacBook</option>
-              <option>iPad</option>
-            </select>
-            <input required placeholder="Modelo (ej: 14 Pro)" value={form.modelo} onChange={set('modelo')} className={inputClass} />
-            <input placeholder="Capacidad (ej: 128 GB)" value={form.capacidad} onChange={set('capacidad')} className={inputClass} />
-            <input type="number" min={0} max={100} placeholder="Batería %" value={form.bateria} onChange={set('bateria')} className={inputClass} />
+        <form onSubmit={submit} className="bg-gray-50 rounded-2xl p-6 sm:p-8 space-y-5">
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.keys(DEVICES) as Kind[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => { setKind(k); setModel(''); setCapacity(''); }}
+                className={`py-3 rounded-xl font-semibold border ${kind === k ? 'bg-[#00D563] text-white border-[#00D563]' : 'bg-white text-gray-700 border-gray-300'}`}
+              >
+                {k}
+              </button>
+            ))}
           </div>
-          <input placeholder="Comuna" value={form.comuna} onChange={set('comuna')} className={inputClass} />
-          <textarea rows={3} placeholder="Detalles (golpes, pantalla cambiada, etc.)" value={form.detalles} onChange={set('detalles')} className={inputClass} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className={label} htmlFor="q-modelo">Modelo</label>
+              <select id="q-modelo" required value={model} onChange={(e) => { setModel(e.target.value); setCapacity(''); }} className={inputClass}>
+                <option value="" disabled>Elige el modelo</option>
+                {models.map((m) => <option key={m}>{m}</option>)}
+                <option value={OTHER}>Otro modelo</option>
+              </select>
+              {model === OTHER && (
+                <input required placeholder="Escribe el modelo" value={otherModel} onChange={(e) => setOtherModel(e.target.value)} className={`${inputClass} mt-2`} />
+              )}
+            </div>
+            <div>
+              <label className={label} htmlFor="q-capacidad">Capacidad</label>
+              <select id="q-capacidad" required value={capacity} onChange={(e) => setCapacity(e.target.value)} className={inputClass}>
+                <option value="" disabled>Elige la capacidad</option>
+                {capacities.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className={label} htmlFor="q-bateria">% Salud batería</label>
+            <input
+              id="q-bateria" type="number" min={1} max={100} required={kind !== 'MacBook'}
+              placeholder={kind === 'iPhone' ? 'Ajustes > Batería > Estado de la batería' : 'Ej: 90'}
+              value={battery} onChange={(e) => setBattery(e.target.value)} className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label className={label} htmlFor="q-detalles">Detalles</label>
+            <textarea
+              id="q-detalles" rows={3} placeholder="Rayas, golpes, si tiene caja, cargador, etc."
+              value={details} onChange={(e) => setDetails(e.target.value)} className={inputClass}
+            />
+          </div>
+
+          <div>
+            <span className={label}>¿Tiene piezas cambiadas?</span>
+            <div className="grid grid-cols-2 gap-2">
+              {(['No', 'Sí'] as const).map((v) => (
+                <button
+                  key={v} type="button" onClick={() => setReplaced(v)}
+                  className={`py-3 rounded-xl font-medium border ${replaced === v ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'}`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+            {replaced === 'Sí' && (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-gray-600">¿Cuál?</p>
+                <div className="flex flex-wrap gap-2">
+                  {REPLACED_PARTS.map((p) => (
+                    <button
+                      key={p} type="button" onClick={() => togglePart(p)}
+                      className={`px-3 py-2 rounded-full text-sm border ${parts.includes(p) ? 'bg-[#00D563] text-white border-[#00D563]' : 'bg-white text-gray-700 border-gray-300'}`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+                <input placeholder="Otra pieza (opcional)" value={otherPart} onChange={(e) => setOtherPart(e.target.value)} className={inputClass} />
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 bg-[#00D563] text-white font-semibold text-lg px-8 py-4 rounded-full hover:shadow-xl transition-shadow"
+            disabled={!replaced}
+            className="w-full inline-flex items-center justify-center gap-2 bg-[#00D563] text-white font-semibold text-lg px-8 py-4 rounded-full hover:shadow-xl transition-shadow disabled:opacity-50"
           >
             <MessageCircle className="h-5 w-5" /> Enviar por WhatsApp
           </button>
+          {!replaced && <p className="text-xs text-center text-gray-500">Indica si tiene piezas cambiadas para enviar.</p>}
         </form>
       </div>
     </section>
