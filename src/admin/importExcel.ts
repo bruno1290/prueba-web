@@ -131,9 +131,36 @@ async function importOffers(wb: XLSX.WorkBook): Promise<string> {
   return `${rows.length} ofertas nuevas cargadas.`;
 }
 
+async function importTrades(wb: XLSX.WorkBook): Promise<string> {
+  const ws = wb.Sheets['Ventas'];
+  const rows: Record<string, unknown>[] = [];
+  for (let r = 4; r <= lastRow(ws); r++) {
+    const n = Number(val(ws, r, 0));
+    const product = val(ws, r, 3);
+    if (!n || !product) continue;
+    const num = (c: number) => (val(ws, r, c) == null || val(ws, r, c) === '' ? null : Number(val(ws, r, c)));
+    rows.push({
+      ext_id: n,
+      trade_date: toDate(val(ws, r, 2)),
+      product: String(product),
+      category: val(ws, r, 4),
+      model: val(ws, r, 5),
+      channel: val(ws, r, 6),
+      kind: val(ws, r, 7),
+      battery: pct(val(ws, r, 8)),
+      buy_price: num(9),
+      sell_price: num(10),
+    });
+  }
+  const { error } = await supabase.from('trades').upsert(rows, { onConflict: 'ext_id' });
+  if (error) throw error;
+  return `${rows.length} operaciones propias cargadas.`;
+}
+
 export async function importWorkbook(file: File): Promise<string> {
   const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
   if (wb.Sheets['Avisos']) return importPrices(wb);
   if (wb.Sheets['Ofertas']) return importOffers(wb);
-  throw new Error('No reconozco esta planilla: debe tener la hoja "Avisos" (estudio de precios) u "Ofertas".');
+  if (wb.Sheets['Ventas']) return importTrades(wb);
+  throw new Error('No reconozco esta planilla: debe tener la hoja "Avisos" (estudio de precios), "Ofertas" o "Ventas" (tu historial).');
 }

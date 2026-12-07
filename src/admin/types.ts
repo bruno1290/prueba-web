@@ -52,3 +52,22 @@ export interface Settings {
   min_battery: number;
   max_listing_age_days: number;
 }
+
+export interface HistoryPoint {
+  model: string;
+  captured_at: string;
+  avisos: number;
+  mediana: number;
+  p25: number;
+  p75: number;
+}
+
+export interface Trade {
+  ext_id: number;
+  trade_date: string | null;
+  product: string;
+  model: string | null;
+  kind: string | null;
+  buy_price: number | null;
+  sell_price: number | null;
+}

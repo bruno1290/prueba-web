@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LogOut, RefreshCw, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import type { Listing, MarketPrice, Offer, Settings } from './types';
+import type { HistoryPoint, Listing, MarketPrice, Offer, Settings, Trade } from './types';
 import PricesTab from './PricesTab';
 import ListingsTab from './ListingsTab';
 import OffersTab from './OffersTab';
+import EvolutionTab from './EvolutionTab';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'precios' | 'avisos' | 'ofertas';
+type Tab = 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
   const [prices, setPrices] = useState<MarketPrice[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const [trades, setTrades] = useState<Trade[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -56,6 +59,13 @@ export default function Dashboard({ email }: { email: string }) {
       .order('model')
       .order('price')
       .limit(2000);
+    const [h, tr] = await Promise.all([
+      sb.from('market_history').select('*').order('captured_at').limit(5000),
+      sb.from('trades').select('ext_id, trade_date, product, model, kind, buy_price, sell_price').limit(5000),
+    ]);
+    // Si la migración de evolución aún no se aplicó, el resto del panel sigue funcionando.
+    setHistory(h.error ? [] : ((h.data ?? []) as HistoryPoint[]));
+    setTrades(tr.error ? [] : ((tr.data ?? []) as Trade[]));
     const err = s.error || p.error || o.error || l.error;
     if (err) setError(err.message);
     if (!s.data && !err) setError('Tu cuenta no tiene acceso al panel.');
@@ -73,6 +83,7 @@ export default function Dashboard({ email }: { email: string }) {
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'ofertas', label: 'Ofertas Instagram', count: offers.filter((o) => o.status === 'nueva').length },
     { id: 'precios', label: 'Precios de mercado', count: prices.length },
+    { id: 'evolucion', label: 'Evolución', count: new Set(history.map((x) => x.captured_at)).size },
     { id: 'avisos', label: 'Avisos', count: listings.length },
   ];
 
@@ -120,6 +131,7 @@ export default function Dashboard({ email }: { email: string }) {
         {error && <div className="mb-4 rounded-xl bg-red-50 text-red-700 p-4">{error}</div>}
 
         {settings && tab === 'precios' && <PricesTab prices={prices} settings={settings} />}
+        {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} />}
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
         {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} />}
       </main>
