@@ -6,12 +6,12 @@ export default function Footer() {
           <div className="mb-4 md:mb-0">
             <img src="/5.png" alt="Dropped" className="h-8 w-auto mb-2" />
             <p className="text-gray-400 text-sm">
-              Compramos y vendemos Apple de forma segura
+              Compramos tu iPhone y MacBook de forma segura
             </p>
           </div>
           <div className="text-center md:text-right">
             <p className="text-gray-400 text-sm">
-              © 2024 Dropped. Todos los derechos reservados.
+              © {new Date().getFullYear()} Dropped. Todos los derechos reservados.
             </p>
           </div>
         </div>

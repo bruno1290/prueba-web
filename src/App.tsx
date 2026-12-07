@@ -1,31 +1,30 @@
-import { useState } from 'react';
+import { lazy, Suspense } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
-import ProductSection from './components/ProductSection';
+import HowItWorks from './components/HowItWorks';
+import QuoteForm from './components/QuoteForm';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
-import AdminPanel from './components/AdminPanel';
+
+const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function App() {
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  if (window.location.pathname.startsWith('/admin')) {
+    return (
+      <Suspense fallback={<div className="p-8 text-gray-500">Cargando…</div>}>
+        <AdminApp />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white">
       <Header />
       <Hero />
-      <ProductSection
-        category="iphone"
-        title="iPhones Disponibles"
-        sectionId="iphones"
-      />
-      <ProductSection
-        category="macbook"
-        title="MacBooks Disponibles"
-        sectionId="macbooks"
-      />
+      <HowItWorks />
+      <QuoteForm />
       <Contact />
       <Footer />
-      <AdminPanel isOpen={isAdminOpen} onClose={() => setIsAdminOpen(false)} />
     </div>
   );
 }

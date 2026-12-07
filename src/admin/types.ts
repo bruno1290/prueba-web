@@ -1,0 +1,81 @@
+export interface MarketPrice {
+  model: string;
+  avisos: number;
+  minimo: number | null;
+  p25: number | null;
+  mediana: number | null;
+  p75: number | null;
+  maximo: number | null;
+  bateria_prom: number | null;
+  market19_min: number | null;
+  market19_avisos: number;
+  ultima_revision: string | null;
+}
+
+export interface Listing {
+  id: string;
+  source: 'marketplace' | 'market19';
+  model: string;
+  storage_gb: number | null;
+  price: number;
+  battery: number | null;
+  comuna: string | null;
+  title: string | null;
+  condition: string | null;
+  url: string | null;
+  listed_at: string | null;
+  captured_at: string;
+}
+
+export type OfferStatus = 'nueva' | 'negociando' | 'comprada' | 'descartada';
+
+export interface Offer {
+  id: string;
+  received_at: string;
+  source: string;
+  ig_user: string | null;
+  contact: string | null;
+  model: string;
+  storage_gb: number | null;
+  battery: number | null;
+  icloud_locked: boolean;
+  details: string | null;
+  comuna: string | null;
+  asking_price: number | null;
+  status: OfferStatus;
+  notes: string | null;
+}
+
+export interface Settings {
+  target_margin: number;
+  negotiation_tolerance: number;
+  min_battery: number;
+  max_listing_age_days: number;
+}
+
+export interface HistoryPoint {
+  model: string;
+  captured_at: string;
+  avisos: number;
+  mediana: number;
+  p25: number;
+  p75: number;
+}
+
+export interface Trade {
+  ext_id: number;
+  trade_date: string | null;
+  product: string;
+  model: string | null;
+  kind: string | null;
+  buy_price: number | null;
+  sell_price: number | null;
+}
+
+export interface MonthlyPrice {
+  month: string;
+  source: string;
+  model: string;
+  posts: number | null;
+  median_price: number | null;
+}
