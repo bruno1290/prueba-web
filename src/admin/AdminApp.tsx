@@ -9,7 +9,6 @@ export default function AdminApp() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setReady(true);
@@ -18,13 +17,6 @@ export default function AdminApp() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (!supabase) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-8 text-center text-gray-600">
-        Falta configurar Supabase (VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en Vercel).
-      </div>
-    );
-  }
   if (!ready) return <div className="p-8 text-gray-500">Cargando…</div>;
   return session ? <Dashboard email={session.user.email ?? ''} /> : <Login />;
 }

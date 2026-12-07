@@ -20,7 +20,7 @@ export default function Dashboard({ email }: { email: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const sb = supabase!;
+    const sb = supabase;
     const [s, p, o] = await Promise.all([
       sb.from('settings').select('*').eq('id', 1).maybeSingle(),
       sb.from('market_prices').select('*').order('model'),
@@ -69,7 +69,7 @@ export default function Dashboard({ email }: { email: string }) {
             <button onClick={load} className="hover:text-[#00D563]" title="Actualizar">
               <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button onClick={() => supabase!.auth.signOut()} className="hover:text-[#00D563]" title="Salir">
+            <button onClick={() => supabase.auth.signOut()} className="hover:text-[#00D563]" title="Salir">
               <LogOut className="h-5 w-5" />
             </button>
           </div>

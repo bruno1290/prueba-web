@@ -31,7 +31,7 @@ export default function OffersTab({ offers, prices, settings, onChange }: Props)
     e.preventDefault();
     setSaving(true);
     setError('');
-    const { error } = await supabase!.from('offers').insert({
+    const { error } = await supabase.from('offers').insert({
       ...form,
       storage_gb: num(form.storage_gb),
       battery: num(form.battery),
@@ -47,7 +47,7 @@ export default function OffersTab({ offers, prices, settings, onChange }: Props)
   };
 
   const setStatus = async (id: string, status: OfferStatus) => {
-    const { error } = await supabase!.from('offers').update({ status }).eq('id', id);
+    const { error } = await supabase.from('offers').update({ status }).eq('id', id);
     if (error) setError(error.message);
     else onChange();
   };
