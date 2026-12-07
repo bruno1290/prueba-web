@@ -71,3 +71,11 @@ export interface Trade {
   buy_price: number | null;
   sell_price: number | null;
 }
+
+export interface MonthlyPrice {
+  month: string;
+  source: string;
+  model: string;
+  posts: number | null;
+  median_price: number | null;
+}

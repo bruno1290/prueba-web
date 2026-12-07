@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import type { HistoryPoint, Trade } from './types';
+import type { HistoryPoint, MonthlyPrice, Trade } from './types';
 import { clp } from './format';
 
 // Paleta categórica validada (orden fijo; máx. 4 modelos a la vez).
@@ -28,8 +28,11 @@ function slope(points: { x: number; y: number }[]) {
 
 const pctText = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
 
-export default function EvolutionTab({ history, trades }: { history: HistoryPoint[]; trades: Trade[] }) {
-  const models = useMemo(() => [...new Set(history.map((h) => h.model))].sort(), [history]);
+export default function EvolutionTab({ history, trades, monthly }: { history: HistoryPoint[]; trades: Trade[]; monthly: MonthlyPrice[] }) {
+  const models = useMemo(
+    () => [...new Set([...history.map((h) => h.model), ...monthly.map((m) => m.model)])].sort(),
+    [history, monthly],
+  );
   const dates = useMemo(() => [...new Set(history.map((h) => h.captured_at))].sort(), [history]);
   const lastDate = dates[dates.length - 1];
   const [selected, setSelected] = useState<string[]>(() => ['iPhone 13', 'iPhone 14', 'iPhone 15', 'iPhone 16']);
@@ -48,6 +51,20 @@ export default function EvolutionTab({ history, trades }: { history: HistoryPoin
     [dates, history, active],
   );
 
+  // Precio mediano mensual (ej.: Market19 en Instagram durante 2026).
+  const months = useMemo(() => [...new Set(monthly.map((m) => m.month))].sort(), [monthly]);
+  const monthlyData = useMemo(
+    () => months.map((mo) => {
+      const row: Record<string, number | string> = { mes: mo.slice(0, 7) };
+      for (const m of monthly) {
+        if (m.month === mo && active.includes(m.model) && m.median_price != null) row[m.model] = Math.round(m.median_price);
+      }
+      return row;
+    }),
+    [months, monthly, active],
+  );
+  const monthlySources = [...new Set(monthly.map((m) => m.source))].join(' y ');
+
   // Avisos por modelo en la última revisión (qué se publica más).
   const volume = useMemo(
     () => history.filter((h) => h.captured_at === lastDate).sort((a, b) => b.avisos - a.avisos),
@@ -55,7 +72,7 @@ export default function EvolutionTab({ history, trades }: { history: HistoryPoin
   );
 
   // Tabla de variación: mensual (≈30 días) y proyección a 30 días.
-  const table = useMemo(() => models.map((m) => {
+  const table = useMemo(() => models.filter((m) => history.some((h) => h.model === m)).map((m) => {
     const pts = history.filter((h) => h.model === m).sort((a, b) => a.captured_at.localeCompare(b.captured_at));
     const last = pts[pts.length - 1];
     const ref = [...pts].reverse().find((p) => t(last.captured_at) - t(p.captured_at) >= 25 * DAY);
@@ -122,6 +139,25 @@ export default function EvolutionTab({ history, trades }: { history: HistoryPoin
           </LineChart>
         </ResponsiveContainer>
       </div>
+
+      {monthly.length > 0 && (
+        <div className={card}>
+          <h3 className="font-semibold">Precio mediano por mes ({monthlySources})</h3>
+          <p className="text-xs text-gray-500 mb-3">Sirve para ver cuánto se desvaloriza cada modelo mes a mes durante 2026.</p>
+          <ResponsiveContainer width="100%" height={300}>
+            <LineChart data={monthlyData} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+              <CartesianGrid stroke={GRID} vertical={false} />
+              <XAxis dataKey="mes" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+              <YAxis tickFormatter={kclp} tick={AXIS} tickLine={false} axisLine={false} width={56} />
+              <Tooltip formatter={(v) => clp(Number(v))} cursor={{ stroke: '#9ca3af', strokeDasharray: '3 3' }} />
+              <Legend formatter={legendText} />
+              {active.map((m, i) => (
+                <Line key={m} dataKey={m} stroke={SERIES[i]} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: '#fff', fill: SERIES[i] }} activeDot={{ r: 6 }} connectNulls isAnimationActive={false} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={card}>

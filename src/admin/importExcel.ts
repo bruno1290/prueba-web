@@ -115,7 +115,28 @@ async function importPrices(wb: XLSX.WorkBook): Promise<string> {
       .upsert(rows.slice(i, i + 200), { onConflict: 'source,url,captured_at' });
     if (error) throw error;
   }
-  return `${rows.length} avisos del ${captured} cargados.`;
+  let extra = '';
+  const ev = wb.Sheets['Evolución mensual'];
+  if (ev) {
+    // Columnas: Mes (AAAA-MM), Fuente, Modelo, Publicaciones, Precio mediano.
+    const hist: Record<string, unknown>[] = [];
+    for (let r = 1; r <= lastRow(ev); r++) {
+      const mes = String(val(ev, r, 0) ?? '').slice(0, 7);
+      const model = val(ev, r, 2);
+      if (!/^\d{4}-\d{2}$/.test(mes) || !model) continue;
+      hist.push({
+        month: `${mes}-01`, source: String(val(ev, r, 1) ?? 'market19').toLowerCase(), model: String(model).trim(),
+        posts: val(ev, r, 3) == null ? null : Number(val(ev, r, 3)),
+        median_price: val(ev, r, 4) == null ? null : Number(val(ev, r, 4)),
+      });
+    }
+    if (hist.length) {
+      const { error } = await supabase.from('monthly_prices').upsert(hist, { onConflict: 'month,source,model' });
+      if (error) throw error;
+      extra = ` y ${hist.length} filas de evolución mensual`;
+    }
+  }
+  return `${rows.length} avisos del ${captured}${extra} cargados.`;
 }
 
 async function importOffers(wb: XLSX.WorkBook): Promise<string> {

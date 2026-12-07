@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LogOut, RefreshCw, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import type { HistoryPoint, Listing, MarketPrice, Offer, Settings, Trade } from './types';
+import type { HistoryPoint, Listing, MarketPrice, MonthlyPrice, Offer, Settings, Trade } from './types';
 import PricesTab from './PricesTab';
 import ListingsTab from './ListingsTab';
 import OffersTab from './OffersTab';
@@ -17,6 +17,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [monthly, setMonthly] = useState<MonthlyPrice[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -59,10 +60,12 @@ export default function Dashboard({ email }: { email: string }) {
       .order('model')
       .order('price')
       .limit(2000);
-    const [h, tr] = await Promise.all([
+    const [h, tr, mp] = await Promise.all([
       sb.from('market_history').select('*').order('captured_at').limit(5000),
       sb.from('trades').select('ext_id, trade_date, product, model, kind, buy_price, sell_price').limit(5000),
+      sb.from('monthly_prices').select('*').order('month').limit(5000),
     ]);
+    setMonthly(mp.error ? [] : ((mp.data ?? []) as MonthlyPrice[]));
     // Si la migración de evolución aún no se aplicó, el resto del panel sigue funcionando.
     setHistory(h.error ? [] : ((h.data ?? []) as HistoryPoint[]));
     setTrades(tr.error ? [] : ((tr.data ?? []) as Trade[]));
@@ -131,7 +134,7 @@ export default function Dashboard({ email }: { email: string }) {
         {error && <div className="mb-4 rounded-xl bg-red-50 text-red-700 p-4">{error}</div>}
 
         {settings && tab === 'precios' && <PricesTab prices={prices} settings={settings} />}
-        {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} />}
+        {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} monthly={monthly} />}
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
         {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} />}
       </main>
