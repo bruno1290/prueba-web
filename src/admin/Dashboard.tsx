@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogOut, RefreshCw } from 'lucide-react';
+import { LogOut, RefreshCw, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Listing, MarketPrice, Offer, Settings } from './types';
 import PricesTab from './PricesTab';
 import ListingsTab from './ListingsTab';
 import OffersTab from './OffersTab';
+import { importWorkbook } from './importExcel';
 
 type Tab = 'precios' | 'avisos' | 'ofertas';
 
@@ -16,6 +17,25 @@ export default function Dashboard({ email }: { email: string }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
+  const [importing, setImporting] = useState(false);
+
+  const onImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    setNotice('');
+    setError('');
+    try {
+      setNotice(await importWorkbook(file));
+      await load();
+    } catch (err) {
+      setError((err as { message?: string })?.message ?? String(err));
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,6 +86,11 @@ export default function Dashboard({ email }: { email: string }) {
           </div>
           <div className="flex items-center gap-4 text-sm">
             <span className="hidden sm:inline text-gray-300">{email}</span>
+            <label className={`cursor-pointer inline-flex items-center gap-1 hover:text-[#00D563] ${importing ? 'opacity-50' : ''}`} title="Subir planilla Excel">
+              <Upload className="h-5 w-5" />
+              <span className="hidden sm:inline">{importing ? 'Importando…' : 'Importar Excel'}</span>
+              <input type="file" accept=".xlsx" className="hidden" disabled={importing} onChange={onImport} />
+            </label>
             <button onClick={load} className="hover:text-[#00D563]" title="Actualizar">
               <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -91,6 +116,7 @@ export default function Dashboard({ email }: { email: string }) {
           ))}
         </div>
 
+        {notice && <div className="mb-4 rounded-xl bg-green-50 text-green-700 p-4">{notice}</div>}
         {error && <div className="mb-4 rounded-xl bg-red-50 text-red-700 p-4">{error}</div>}
 
         {settings && tab === 'precios' && <PricesTab prices={prices} settings={settings} />}
