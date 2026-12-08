@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Instagram } from 'lucide-react';
 import { INSTAGRAM_DM } from '../lib/contact';
+import { saveWebQuote, toGb } from '../lib/quotes';
 import { DEVICES, REPLACED_PARTS } from '../data/devices';
 
 type Kind = keyof typeof DEVICES;
@@ -19,6 +20,7 @@ export default function QuoteForm() {
   const [replaced, setReplaced] = useState<'' | 'No' | 'Sí'>('');
   const [parts, setParts] = useState<string[]>([]);
   const [otherPart, setOtherPart] = useState('');
+  const [igUser, setIgUser] = useState('');
   const [sent, setSent] = useState<'' | 'copied' | 'manual'>('');
   const [message, setMessage] = useState('');
 
@@ -40,6 +42,14 @@ export default function QuoteForm() {
       `Piezas cambiadas: ${replaced === 'Sí' ? `Sí (${cambiadas || 'no especificó'})` : 'No'}`,
     ].filter(Boolean);
     const text = lines.join('\n');
+    saveWebQuote({
+      model: modelo,
+      storageGb: toGb(capacity),
+      battery: battery ? Number(battery) : null,
+      details: details.trim() || null,
+      igUser: igUser.trim() || null,
+      notes: `${kind} · Piezas cambiadas: ${replaced === 'Sí' ? cambiadas || 'sí, no especificó' : 'No'}`,
+    });
     setMessage(text);
     // Instagram no permite precargar el mensaje: lo copiamos y abrimos el chat para que el cliente lo pegue.
     let copied = false;
@@ -103,6 +113,11 @@ export default function QuoteForm() {
               placeholder={kind === 'iPhone' ? 'Ajustes > Batería > Estado de la batería' : 'Ej: 90'}
               value={battery} onChange={(e) => setBattery(e.target.value)} className={inputClass}
             />
+          </div>
+
+          <div>
+            <label className={label} htmlFor="q-ig">Tu usuario de Instagram <span className="font-normal text-gray-400">(opcional)</span></label>
+            <input id="q-ig" placeholder="@tuusuario" value={igUser} onChange={(e) => setIgUser(e.target.value)} className={inputClass} />
           </div>
 
           <div>
