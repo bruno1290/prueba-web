@@ -6,9 +6,11 @@ import PricesTab from './PricesTab';
 import ListingsTab from './ListingsTab';
 import OffersTab from './OffersTab';
 import EvolutionTab from './EvolutionTab';
+import QuoteTab from './QuoteTab';
+import { emptyQuote, type QuoteQuery } from './quote';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'precios' | 'evolucion' | 'avisos' | 'ofertas';
+type Tab = 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
@@ -23,6 +25,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [importing, setImporting] = useState(false);
+  const [quote, setQuote] = useState<QuoteQuery>(emptyQuote);
+  const openQuote = (q: QuoteQuery) => {
+    setQuote(q);
+    setTab('cotizar');
+  };
 
   const onImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -85,6 +92,7 @@ export default function Dashboard({ email }: { email: string }) {
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'ofertas', label: 'Ofertas Instagram', count: offers.filter((o) => o.status === 'nueva').length },
+    { id: 'cotizar', label: 'Cotizar', count: listings.length },
     { id: 'precios', label: 'Precios de mercado', count: prices.length },
     { id: 'evolucion', label: 'Evolución', count: new Set(history.map((x) => x.captured_at)).size },
     { id: 'avisos', label: 'Avisos', count: listings.length },
@@ -136,7 +144,8 @@ export default function Dashboard({ email }: { email: string }) {
         {settings && tab === 'precios' && <PricesTab prices={prices} settings={settings} />}
         {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} monthly={monthly} />}
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
-        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} />}
+        {settings && tab === 'cotizar' && <QuoteTab listings={listings} settings={settings} query={quote} onQuery={setQuote} />}
+        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} />}
       </main>
     </div>
   );

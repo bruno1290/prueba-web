@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { MarketPrice, Offer, OfferStatus, Settings } from './types';
+import type { QuoteQuery } from './quote';
 import { clp } from './format';
 import { findPrice, maxBuyPrice, verdict } from './pricing';
 
@@ -13,9 +14,9 @@ const empty = {
 };
 const input = 'rounded-xl border px-3 py-2 w-full';
 
-interface Props { offers: Offer[]; prices: MarketPrice[]; settings: Settings; onChange: () => void }
+interface Props { offers: Offer[]; prices: MarketPrice[]; settings: Settings; onChange: () => void; onQuote: (q: QuoteQuery) => void }
 
-export default function OffersTab({ offers, prices, settings, onChange }: Props) {
+export default function OffersTab({ offers, prices, settings, onChange, onQuote }: Props) {
   const [filter, setFilter] = useState<OfferStatus | ''>('');
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
@@ -129,6 +130,17 @@ export default function OffersTab({ offers, prices, settings, onChange }: Props)
                     <div className="font-medium">{o.model}{o.storage_gb ? ` ${o.storage_gb} GB` : ''}</div>
                     {o.details && <div className="text-xs text-gray-500">{o.details}</div>}
                     {o.notes && <div className="text-xs text-gray-400 italic">{o.notes}</div>}
+                    <button
+                      onClick={() => onQuote({
+                        model: findPrice(prices, o.model)?.model ?? o.model,
+                        gb: o.storage_gb ? String(o.storage_gb) : '',
+                        battery: o.battery != null ? String(o.battery) : '',
+                        asking: o.asking_price != null ? String(o.asking_price) : '',
+                      })}
+                      className="text-xs text-blue-600 hover:underline mt-1"
+                    >
+                      Ver comparables
+                    </button>
                   </td>
                   <td className="p-3 text-right">{o.battery != null ? `${o.battery}%` : '—'}</td>
                   <td className="p-3 text-right font-semibold">{clp(o.asking_price)}</td>
