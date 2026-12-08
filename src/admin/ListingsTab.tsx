@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Listing } from './types';
-import { clp } from './format';
+import { clp, sourceLabel } from './format';
 
 export default function ListingsTab({ listings, days }: { listings: Listing[]; days: number }) {
   const [model, setModel] = useState('');
@@ -16,8 +16,8 @@ export default function ListingsTab({ listings, days }: { listings: Listing[]; d
           {models.map((m) => <option key={m}>{m}</option>)}
         </select>
         <select value={source} onChange={(e) => setSource(e.target.value)} className="rounded-xl border px-3 py-2 bg-white">
-          <option value="">Marketplace y Market19</option>
-          <option value="marketplace">Marketplace</option>
+          <option value="">Facebook y Market19</option>
+          <option value="marketplace">Facebook</option>
           <option value="market19">Market19</option>
         </select>
         <span className="self-center text-sm text-gray-500">{rows.length} avisos · últimos {days} días</span>
@@ -52,7 +52,7 @@ export default function ListingsTab({ listings, days }: { listings: Listing[]; d
                     </a>
                   ) : (l.title || l.condition || '—')}
                 </td>
-                <td className="p-3 capitalize">{l.source}</td>
+                <td className="p-3">{sourceLabel(l.source)}{l.condition === 'VENDIDO' ? ' (vendido)' : ''}</td>
                 <td className="p-3 whitespace-nowrap">{l.listed_at ?? l.captured_at}</td>
               </tr>
             ))}

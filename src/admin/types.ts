@@ -10,6 +10,9 @@ export interface MarketPrice {
   market19_min: number | null;
   market19_avisos: number;
   ultima_revision: string | null;
+  market19_mediana?: number | null;
+  market19_vendidos?: number | null;
+  market19_mediana_vendidos?: number | null;
 }
 
 export interface Listing {
