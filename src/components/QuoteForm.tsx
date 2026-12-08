@@ -43,8 +43,7 @@ export default function QuoteForm() {
   return (
     <section id="cotiza" className="bg-white py-20 md:py-28">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-        <p className="text-center text-sm font-bold uppercase tracking-widest text-brand-dark">Cotizador</p>
-        <h2 className="mt-2 mb-4 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Cotiza tu equipo.</h2>
+        <h2 className="mb-4 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Cotiza tu equipo</h2>
         <p className="text-center text-gray-600 mb-10">Completa los datos y te llega el mensaje listo a WhatsApp.</p>
 
         <form onSubmit={submit} className="space-y-5 rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">

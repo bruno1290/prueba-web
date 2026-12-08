@@ -4,8 +4,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: { DEFAULT: '#00D563', dark: '#00B954', soft: '#E6FBEF' },
-        ink: { DEFAULT: '#1f1f1d', 800: '#181816', 700: '#2a2a27', 600: '#3a3a36' },
+        brand: { DEFAULT: '#00D563', dark: '#00B954', soft: '#EEFBF3' },
+        ink: { DEFAULT: '#1d1d1f', 700: '#424245', 500: '#6e6e73' },
       },
       fontFamily: {
         sans: ['Montserrat', 'ui-sans-serif', 'system-ui', 'sans-serif'],

@@ -10,18 +10,17 @@ const faqs = [
 
 export default function Faq() {
   return (
-    <section id="preguntas" className="bg-white py-20 md:py-28">
+    <section id="preguntas" className="bg-gray-50 py-20 md:py-28">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <p className="text-center text-sm font-bold uppercase tracking-widest text-brand-dark">Preguntas frecuentes</p>
-        <h2 className="mt-2 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Lo que más nos preguntan.</h2>
-        <div className="mt-10 divide-y divide-gray-200 rounded-3xl border border-gray-200">
+        <h2 className="text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Preguntas frecuentes</h2>
+        <div className="mt-10 divide-y divide-gray-200 rounded-3xl border border-gray-200 bg-white">
           {faqs.map((f) => (
             <details key={f.q} className="group p-6">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-bold text-ink">
                 {f.q}
                 <ChevronDown className="h-5 w-5 shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
               </summary>
-              <p className="mt-3 text-gray-600">{f.a}</p>
+              <p className="mt-3 text-ink-500">{f.a}</p>
             </details>
           ))}
         </div>
