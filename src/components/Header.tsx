@@ -1,6 +1,6 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { whatsappLink } from '../lib/contact';
+import { INSTAGRAM_DM } from '../lib/contact';
 
 const links = [
   { id: 'como-funciona', label: 'Cómo funciona' },
@@ -45,7 +45,7 @@ export default function Header() {
               </button>
             ))}
             <a
-              href={whatsappLink('Hola Dropped, quiero vender mi equipo')}
+              href={INSTAGRAM_DM}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-full bg-brand px-5 py-2 text-sm font-bold text-ink hover:bg-white transition-colors"
