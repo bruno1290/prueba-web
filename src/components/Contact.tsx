@@ -1,40 +1,42 @@
-import { Instagram, Phone, MessageCircle } from 'lucide-react';
+import { Instagram, MessageCircle, Phone } from 'lucide-react';
 import { INSTAGRAM_HANDLE, INSTAGRAM_URL, PHONE_DISPLAY, WHATSAPP_NUMBER, whatsappLink } from '../lib/contact';
+
+const channels = [
+  { href: whatsappLink('Hola Dropped, quiero vender mi equipo'), icon: MessageCircle, title: 'WhatsApp', text: 'Escríbenos y te respondemos hoy', primary: true, external: true },
+  { href: INSTAGRAM_URL, icon: Instagram, title: 'Instagram', text: INSTAGRAM_HANDLE, primary: false, external: true },
+  { href: `tel:+${WHATSAPP_NUMBER}`, icon: Phone, title: 'Teléfono', text: PHONE_DISPLAY, primary: false, external: false },
+];
 
 export default function Contact() {
   return (
-    <section id="contact" className="py-20 bg-gray-50">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 className="text-4xl md:text-5xl font-bold text-gray-900 text-center mb-12">Contáctanos</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <a
-            href={INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-gradient-to-br from-purple-600 via-pink-600 to-orange-500 rounded-2xl p-8 text-center hover:shadow-2xl transition-all transform hover:scale-105"
-          >
-            <Instagram className="h-12 w-12 text-white mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">Instagram</h3>
-            <p className="text-white opacity-90">{INSTAGRAM_HANDLE}</p>
-          </a>
-          <a
-            href={whatsappLink('Hola Dropped, quiero vender mi equipo')}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-green-600 rounded-2xl p-8 text-center hover:shadow-2xl transition-all transform hover:scale-105"
-          >
-            <MessageCircle className="h-12 w-12 text-white mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">WhatsApp</h3>
-            <p className="text-white opacity-90">Envíanos un mensaje</p>
-          </a>
-          <a
-            href={`tel:+${WHATSAPP_NUMBER}`}
-            className="bg-[#00D563] rounded-2xl p-8 text-center hover:shadow-2xl transition-all transform hover:scale-105"
-          >
-            <Phone className="h-12 w-12 text-white mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">Teléfono</h3>
-            <p className="text-white opacity-90">{PHONE_DISPLAY}</p>
-          </a>
+    <section id="contacto" className="bg-gray-50 py-20 md:py-28">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-[2.5rem] bg-ink px-6 py-14 text-white sm:px-12 md:py-20">
+          <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand/25 blur-3xl" />
+          <div className="relative text-center">
+            <h2 className="text-4xl font-black tracking-tight md:text-5xl">¿Listo para vender tu equipo?</h2>
+            <p className="mx-auto mt-4 max-w-xl text-lg text-white/70">Escríbenos por donde te acomode y recibe tu oferta hoy mismo.</p>
+          </div>
+          <div className="relative mt-10 grid gap-4 md:grid-cols-3">
+            {channels.map(({ href, icon: Icon, title, text, primary, external }) => (
+              <a
+                key={title}
+                href={href}
+                {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className={`group flex items-center gap-4 rounded-2xl p-5 transition-colors ${
+                  primary ? 'bg-brand text-ink hover:bg-white' : 'border border-white/15 bg-white/5 hover:bg-white/10'
+                }`}
+              >
+                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-ink text-brand' : 'bg-white text-ink'}`}>
+                  <Icon className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="font-bold">{title}</p>
+                  <p className={`text-sm ${primary ? 'text-ink/70' : 'text-white/60'}`}>{text}</p>
+                </div>
+              </a>
+            ))}
+          </div>
         </div>
       </div>
     </section>
