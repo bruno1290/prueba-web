@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import HowItWorks from './components/HowItWorks';
+import Gallery from './components/Gallery';
+import Faq from './components/Faq';
 import QuoteForm from './components/QuoteForm';
 import About from './components/About';
 import Contact from './components/Contact';
@@ -19,12 +21,14 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white font-sans text-ink antialiased">
       <Header />
       <Hero />
       <HowItWorks />
+      <Gallery />
       <QuoteForm />
       <About />
+      <Faq />
       <Contact />
       <Footer />
     </div>

@@ -1,40 +1,39 @@
-import { Instagram, Phone, MessageCircle } from 'lucide-react';
+import { Instagram, MessageCircle, Phone } from 'lucide-react';
 import { INSTAGRAM_HANDLE, INSTAGRAM_URL, PHONE_DISPLAY, WHATSAPP_NUMBER, whatsappLink } from '../lib/contact';
+
+const channels = [
+  { href: whatsappLink('Hola Dropped, quiero vender mi equipo'), icon: MessageCircle, title: 'WhatsApp', text: 'Te respondemos hoy', external: true },
+  { href: INSTAGRAM_URL, icon: Instagram, title: 'Instagram', text: INSTAGRAM_HANDLE, external: true },
+  { href: `tel:+${WHATSAPP_NUMBER}`, icon: Phone, title: 'Teléfono', text: PHONE_DISPLAY, external: false },
+];
 
 export default function Contact() {
   return (
-    <section id="contact" className="py-20 bg-gray-50">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 className="text-4xl md:text-5xl font-bold text-gray-900 text-center mb-12">Contáctanos</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <a
-            href={INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-gradient-to-br from-purple-600 via-pink-600 to-orange-500 rounded-2xl p-8 text-center hover:shadow-2xl transition-all transform hover:scale-105"
-          >
-            <Instagram className="h-12 w-12 text-white mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">Instagram</h3>
-            <p className="text-white opacity-90">{INSTAGRAM_HANDLE}</p>
-          </a>
-          <a
-            href={whatsappLink('Hola Dropped, quiero vender mi equipo')}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-green-600 rounded-2xl p-8 text-center hover:shadow-2xl transition-all transform hover:scale-105"
-          >
-            <MessageCircle className="h-12 w-12 text-white mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">WhatsApp</h3>
-            <p className="text-white opacity-90">Envíanos un mensaje</p>
-          </a>
-          <a
-            href={`tel:+${WHATSAPP_NUMBER}`}
-            className="bg-[#00D563] rounded-2xl p-8 text-center hover:shadow-2xl transition-all transform hover:scale-105"
-          >
-            <Phone className="h-12 w-12 text-white mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">Teléfono</h3>
-            <p className="text-white opacity-90">{PHONE_DISPLAY}</p>
-          </a>
+    <section id="contacto" className="bg-white py-20 md:py-28">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="rounded-[2.5rem] bg-brand-soft px-6 py-14 sm:px-12 md:py-20">
+          <div className="text-center">
+            <h2 className="text-4xl font-black tracking-tight text-ink md:text-5xl">¿Listo para vender tu equipo?</h2>
+            <p className="mx-auto mt-4 max-w-xl text-lg text-ink-500">Escríbenos por donde te acomode y recibe tu oferta hoy mismo.</p>
+          </div>
+          <div className="mx-auto mt-10 grid max-w-4xl gap-4 md:grid-cols-3">
+            {channels.map(({ href, icon: Icon, title, text, external }) => (
+              <a
+                key={title}
+                href={href}
+                {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm transition-shadow hover:shadow-lg"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand text-ink">
+                  <Icon className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="font-bold text-ink">{title}</p>
+                  <p className="text-sm text-ink-500">{text}</p>
+                </div>
+              </a>
+            ))}
+          </div>
         </div>
       </div>
     </section>

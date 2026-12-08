@@ -6,7 +6,7 @@ import { DEVICES, REPLACED_PARTS } from '../data/devices';
 type Kind = keyof typeof DEVICES;
 const OTHER = 'Otro';
 const inputClass =
-  'w-full rounded-xl border border-gray-300 bg-white px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#00D563]';
+  'w-full rounded-xl border border-gray-300 bg-white px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 export default function QuoteForm() {
@@ -41,19 +41,19 @@ export default function QuoteForm() {
   };
 
   return (
-    <section id="cotiza" className="py-20 bg-white">
+    <section id="cotiza" className="bg-white py-20 md:py-28">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 className="text-4xl md:text-5xl font-bold text-gray-900 text-center mb-4">Cotiza tu equipo</h2>
+        <h2 className="mb-4 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Cotiza tu equipo</h2>
         <p className="text-center text-gray-600 mb-10">Completa los datos y te llega el mensaje listo a WhatsApp.</p>
 
-        <form onSubmit={submit} className="bg-gray-50 rounded-2xl p-6 sm:p-8 space-y-5">
+        <form onSubmit={submit} className="space-y-5 rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(DEVICES) as Kind[]).map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => { setKind(k); setModel(''); setCapacity(''); }}
-                className={`py-3 rounded-xl font-semibold border ${kind === k ? 'bg-[#00D563] text-white border-[#00D563]' : 'bg-white text-gray-700 border-gray-300'}`}
+                className={`py-3 rounded-xl font-semibold border ${kind === k ? 'bg-brand text-ink border-brand' : 'bg-white text-gray-700 border-gray-300'}`}
               >
                 {k}
               </button>
@@ -117,7 +117,7 @@ export default function QuoteForm() {
                   {REPLACED_PARTS.map((p) => (
                     <button
                       key={p} type="button" onClick={() => togglePart(p)}
-                      className={`px-3 py-2 rounded-full text-sm border ${parts.includes(p) ? 'bg-[#00D563] text-white border-[#00D563]' : 'bg-white text-gray-700 border-gray-300'}`}
+                      className={`px-3 py-2 rounded-full text-sm border ${parts.includes(p) ? 'bg-brand text-ink border-brand' : 'bg-white text-gray-700 border-gray-300'}`}
                     >
                       {p}
                     </button>
@@ -131,7 +131,7 @@ export default function QuoteForm() {
           <button
             type="submit"
             disabled={!replaced}
-            className="w-full inline-flex items-center justify-center gap-2 bg-[#00D563] text-white font-semibold text-lg px-8 py-4 rounded-full hover:shadow-xl transition-shadow disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 bg-brand text-ink font-semibold text-lg px-8 py-4 rounded-full hover:bg-ink hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-brand disabled:hover:text-ink"
           >
             <MessageCircle className="h-5 w-5" /> Enviar por WhatsApp
           </button>
