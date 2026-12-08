@@ -3,7 +3,7 @@ import {
   Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import type { HistoryPoint, MonthlyPrice, Trade } from './types';
-import { clp } from './format';
+import { clp, sourceLabel } from './format';
 
 // Paleta categórica validada (orden fijo; máx. 4 modelos a la vez).
 const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600'];
@@ -63,7 +63,7 @@ export default function EvolutionTab({ history, trades, monthly }: { history: Hi
     }),
     [months, monthly, active],
   );
-  const monthlySources = [...new Set(monthly.map((m) => m.source))].join(' y ');
+  const monthlySources = [...new Set(monthly.map((m) => sourceLabel(m.source)))].join(' y ');
 
   // Avisos por modelo en la última revisión (qué se publica más).
   const volume = useMemo(
@@ -122,7 +122,7 @@ export default function EvolutionTab({ history, trades, monthly }: { history: Hi
       </div>
 
       <div className={card}>
-        <h3 className="font-semibold">Mediana publicada en Marketplace (sector oriente)</h3>
+        <h3 className="font-semibold">Mediana publicada en Facebook (sector oriente)</h3>
         <p className="text-xs text-gray-500 mb-3">
           Un punto por revisión semanal. {dates.length < 3 && `Hoy hay ${dates.length} revisión${dates.length === 1 ? '' : 'es'}; la curva se arma cada lunes.`}
         </p>
