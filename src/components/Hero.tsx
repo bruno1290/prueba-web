@@ -1,5 +1,5 @@
-import { ArrowRight, BadgeCheck, Instagram, MessageCircle } from 'lucide-react';
-import { INSTAGRAM_URL, whatsappLink } from '../lib/contact';
+import { ArrowRight, BadgeCheck, Instagram } from 'lucide-react';
+import { INSTAGRAM_DM } from '../lib/contact';
 import { STATS } from '../data/stats';
 
 const stats = [
@@ -34,11 +34,8 @@ export default function Hero() {
               >
                 Cotiza tu equipo <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
               </a>
-              <a href={whatsappLink('Hola Dropped, quiero vender mi equipo')} target="_blank" rel="noopener noreferrer" className={secondary}>
-                <MessageCircle className="h-5 w-5" /> WhatsApp
-              </a>
-              <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={secondary}>
-                <Instagram className="h-5 w-5" /> Instagram
+              <a href={INSTAGRAM_DM} target="_blank" rel="noopener noreferrer" className={secondary}>
+                <Instagram className="h-5 w-5" /> Escríbenos por Instagram
               </a>
             </div>
 

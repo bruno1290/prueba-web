@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { MessageCircle } from 'lucide-react';
-import { whatsappLink } from '../lib/contact';
+import { CheckCircle2, Instagram } from 'lucide-react';
+import { INSTAGRAM_DM } from '../lib/contact';
 import { DEVICES, REPLACED_PARTS } from '../data/devices';
 
 type Kind = keyof typeof DEVICES;
@@ -19,6 +19,8 @@ export default function QuoteForm() {
   const [replaced, setReplaced] = useState<'' | 'No' | 'Sí'>('');
   const [parts, setParts] = useState<string[]>([]);
   const [otherPart, setOtherPart] = useState('');
+  const [sent, setSent] = useState<'' | 'copied' | 'manual'>('');
+  const [message, setMessage] = useState('');
 
   const models = Object.keys(DEVICES[kind]);
   const capacities = model && model !== OTHER ? DEVICES[kind][model] : ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB'];
@@ -37,14 +39,27 @@ export default function QuoteForm() {
       `Detalles: ${details.trim() || 'Sin detalles'}`,
       `Piezas cambiadas: ${replaced === 'Sí' ? `Sí (${cambiadas || 'no especificó'})` : 'No'}`,
     ].filter(Boolean);
-    window.open(whatsappLink(lines.join('\n')), '_blank', 'noopener');
+    const text = lines.join('\n');
+    setMessage(text);
+    // Instagram no permite precargar el mensaje: lo copiamos y abrimos el chat para que el cliente lo pegue.
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).catch(() => setSent('manual'));
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    setSent(copied ? 'copied' : 'manual');
+    window.open(INSTAGRAM_DM, '_blank', 'noopener');
   };
 
   return (
     <section id="cotiza" className="bg-white py-20 md:py-28">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="mb-4 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Cotiza tu equipo</h2>
-        <p className="text-center text-gray-600 mb-10">Completa los datos y te llega el mensaje listo a WhatsApp.</p>
+        <p className="text-center text-gray-600 mb-10">Completa los datos, copiamos tu cotización y se abre nuestro Instagram para que la pegues en el chat.</p>
 
         <form onSubmit={submit} className="space-y-5 rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">
           <div className="grid grid-cols-3 gap-2">
@@ -133,9 +148,21 @@ export default function QuoteForm() {
             disabled={!replaced}
             className="w-full inline-flex items-center justify-center gap-2 bg-brand text-ink font-semibold text-lg px-8 py-4 rounded-full hover:bg-ink hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-brand disabled:hover:text-ink"
           >
-            <MessageCircle className="h-5 w-5" /> Enviar por WhatsApp
+            <Instagram className="h-5 w-5" /> Enviar por Instagram
           </button>
           {!replaced && <p className="text-xs text-center text-gray-500">Indica si tiene piezas cambiadas para enviar.</p>}
+          {sent && (
+            <div className="rounded-2xl border border-brand/40 bg-brand-soft p-4 text-sm text-ink">
+              <p className="flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="h-5 w-5 text-brand-dark" />
+                {sent === 'copied' ? 'Cotización copiada. Pégala en el chat de Instagram y envíala.' : 'Copia este texto y pégalo en el chat de Instagram:'}
+              </p>
+              {sent === 'manual' && <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-white p-3 font-sans text-ink-700">{message}</pre>}
+              <a href={INSTAGRAM_DM} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-semibold text-brand-dark underline">
+                ¿No se abrió? Abrir chat de @dropped.cl
+              </a>
+            </div>
+          )}
         </form>
       </div>
     </section>

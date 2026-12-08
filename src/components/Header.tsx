@@ -1,6 +1,6 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { whatsappLink } from '../lib/contact';
+import { INSTAGRAM_DM } from '../lib/contact';
 
 const links = [
   { id: 'como-funciona', label: 'Cómo funciona' },
@@ -35,7 +35,7 @@ export default function Header() {
       <nav className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Inicio">
-            <img src="/logo-light.png" alt="Dropped" className="h-8 w-auto" />
+            <img src="/logo-light.png" alt="Dropped" className="h-11 w-auto" />
           </button>
 
           <div className="hidden md:flex items-center gap-8">
@@ -45,7 +45,7 @@ export default function Header() {
               </button>
             ))}
             <a
-              href={whatsappLink('Hola Dropped, quiero vender mi equipo')}
+              href={INSTAGRAM_DM}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-full bg-brand px-5 py-2 text-sm font-bold text-ink hover:bg-brand-dark transition-colors"
