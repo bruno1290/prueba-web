@@ -11,9 +11,9 @@ export default function About() {
           <div className="relative mx-auto w-64 md:w-full">
             <div className="absolute -inset-3 rotate-3 rounded-[2rem] bg-brand-soft" />
             {PHOTO ? (
-              <img src={PHOTO} alt="Bruno Nattino, fundador de Dropped" loading="lazy" className="relative aspect-[4/5] w-full rounded-[2rem] object-cover object-top" />
+              <img src={PHOTO} alt="Bruno Nattino, fundador de Dropped" loading="lazy" className="relative aspect-[2/3] w-full rounded-[2rem] object-cover" />
             ) : (
-              <div className="relative flex aspect-[4/5] w-full items-center justify-center rounded-[2rem] bg-brand-soft text-6xl font-black text-brand-dark">BN</div>
+              <div className="relative flex aspect-[2/3] w-full items-center justify-center rounded-[2rem] bg-brand-soft text-6xl font-black text-brand-dark">BN</div>
             )}
           </div>
 
