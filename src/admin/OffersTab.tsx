@@ -135,7 +135,7 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
                       </a>
                     )}
                     {o.contact && <div className="text-gray-500">{o.contact}</div>}
-                    <div className="text-xs text-gray-400">{o.source}{o.comuna ? ` · ${o.comuna}` : ''}</div>
+                    <div className="text-xs text-gray-400">{o.source}{o.ref_code ? ` · ${o.ref_code}` : ''}{o.comuna ? ` · ${o.comuna}` : ''}</div>
                   </td>
                   <td className="p-3">
                     <div className="font-medium">{o.model}{o.storage_gb ? ` ${o.storage_gb} GB` : ''}</div>
