@@ -7,6 +7,7 @@ export interface WebQuote {
   details: string | null;
   igUser: string | null;
   notes: string | null;
+  ref: string;
 }
 
 // "256 GB" -> 256, "1 TB" -> 1024
@@ -21,7 +22,7 @@ export const toGb = (capacity: string): number | null => {
 // el envío no se corte cuando se abre Instagram. Si falla, no molesta al cliente.
 export function saveWebQuote(q: WebQuote): void {
   try {
-    void fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_web_quote`, {
+    void fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_web_quote_v2`, {
       method: 'POST',
       keepalive: true,
       headers: {
@@ -36,9 +37,17 @@ export function saveWebQuote(q: WebQuote): void {
         p_details: q.details,
         p_ig_user: q.igUser,
         p_notes: q.notes,
+        p_ref: q.ref,
       }),
     }).catch(() => undefined);
   } catch {
     // sin conexión: la cotización igual se copia y se abre Instagram
   }
+}
+
+// Código corto para identificar la cotización en el DM (sin letras que se confunden: O/0, I/1).
+export function quoteCode(): string {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => abc[b % abc.length]).join('');
 }

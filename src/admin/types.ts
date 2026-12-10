@@ -47,6 +47,7 @@ export interface Offer {
   asking_price: number | null;
   status: OfferStatus;
   notes: string | null;
+  ref_code?: string | null;
 }
 
 export interface Settings {
