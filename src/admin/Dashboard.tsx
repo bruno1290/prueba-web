@@ -29,6 +29,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [quote, setQuote] = useState<QuoteQuery>(emptyQuote);
   const [unread, setUnread] = useState(0);
   const [offerPrefill, setOfferPrefill] = useState<{ ig_user: string; details: string } | null>(null);
+  const [chatTarget, setChatTarget] = useState<string | null>(null);
+  const openChat = (igsid: string) => {
+    setChatTarget(igsid);
+    setTab('dms');
+  };
   const loadUnread = useCallback(async () => {
     const { data } = await supabase.from('ig_contacts').select('unread').gt('unread', 0);
     setUnread((data ?? []).reduce((n, r) => n + (r as { unread: number }).unread, 0));
@@ -158,8 +163,8 @@ export default function Dashboard({ email }: { email: string }) {
         {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} monthly={monthly} />}
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
         {settings && tab === 'cotizar' && <QuoteTab listings={listings} settings={settings} query={quote} onQuery={setQuote} />}
-        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} />}
-        {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} />}
+        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} onOpenChat={openChat} />}
+        {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} onOffersChange={load} onOpenOffers={() => setTab('ofertas')} openIgsid={chatTarget} />}
       </main>
     </div>
   );

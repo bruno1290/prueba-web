@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, PlusCircle, RefreshCw, Send, Settings2 } from 'lucide-react';
+import { ExternalLink, PlusCircle, RefreshCw, Send, Settings2, Tag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SUPABASE_URL } from '../lib/supabaseConfig';
 
@@ -56,16 +56,34 @@ async function callApi(body: Record<string, unknown>) {
   return data;
 }
 
+interface ChatOffer {
+  id: string;
+  model: string;
+  storage_gb: number | null;
+  battery: number | null;
+  asking_price: number | null;
+  status: string;
+}
+
 interface Props {
   onNewOffer: (prefill: { ig_user: string; details: string }) => void;
   onUnreadChange: () => void;
+  /** Se llama cuando la sincronización detectó ofertas nuevas en los chats. */
+  onOffersChange?: () => void;
+  onOpenOffers?: () => void;
+  /** Chat a abrir al entrar (desde "Ver chat" en Ofertas). */
+  openIgsid?: string | null;
 }
 
-export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
+const gb = (n: number) => (n >= 1024 ? `${n / 1024} TB` : `${n} GB`);
+
+export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onOpenOffers, openIgsid }: Props) {
   const [status, setStatus] = useState<Status | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(openIgsid ?? null);
+  const [chatOffers, setChatOffers] = useState<ChatOffer[]>([]);
+  const [notice, setNotice] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -95,7 +113,11 @@ export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
   const sync = useCallback(async (silent = false) => {
     if (!silent) setBusy(true);
     try {
-      await callApi({ action: 'sync' });
+      const r = await callApi({ action: 'sync' });
+      if (r?.ofertas > 0) {
+        setNotice(r.ofertas === 1 ? 'Se detectó 1 oferta nueva en los chats.' : `Se detectaron ${r.ofertas} ofertas nuevas en los chats.`);
+        onOffersChange?.();
+      }
       await loadContacts();
       await loadStatus();
       onUnreadChange();
@@ -104,12 +126,25 @@ export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
     } finally {
       if (!silent) setBusy(false);
     }
-  }, [loadContacts, loadStatus, onUnreadChange]);
+  }, [loadContacts, loadStatus, onUnreadChange, onOffersChange]);
 
   useEffect(() => {
     loadStatus();
     loadContacts();
   }, [loadStatus, loadContacts]);
+
+  useEffect(() => {
+    if (openIgsid) setSelected(openIgsid);
+  }, [openIgsid]);
+
+  // Ofertas que salieron de este chat (se detectan solas al llegar los mensajes).
+  useEffect(() => {
+    setChatOffers([]);
+    if (!selected) return;
+    supabase.from('offers').select('id,model,storage_gb,battery,asking_price,status').eq('ig_igsid', selected)
+      .order('received_at', { ascending: false })
+      .then(({ data }) => setChatOffers((data ?? []) as ChatOffer[]));
+  }, [selected, messages.length]);
 
   // Al abrir la pestaña, trae lo nuevo por si el webhook no avisó.
   const connected = !!status?.ig_username;
@@ -247,6 +282,12 @@ export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
         </button>
       </div>
       {error && <div className="rounded-xl bg-red-50 text-red-700 p-3 text-sm">{error}</div>}
+      {notice && (
+        <div className="rounded-xl bg-green-50 text-green-800 p-3 text-sm flex items-center justify-between gap-2">
+          <span>{notice}</span>
+          {onOpenOffers && <button onClick={onOpenOffers} className="underline">Ver ofertas</button>}
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl shadow-sm grid md:grid-cols-[300px_1fr] h-[70vh] overflow-hidden">
         <ul className={`border-r overflow-y-auto ${selected ? 'hidden md:block' : ''}`}>
@@ -293,6 +334,20 @@ export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
                   <PlusCircle className="h-4 w-4" /> Crear oferta
                 </button>
               </div>
+              {chatOffers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b bg-green-50/60 text-xs">
+                  <Tag className="h-3.5 w-3.5 text-[#00A84E]" />
+                  {chatOffers.map((o) => (
+                    <button key={o.id} onClick={onOpenOffers} className="rounded-full bg-white border border-green-200 px-2.5 py-1 hover:border-[#00D563]" title="Ver en Ofertas">
+                      <b>{o.model}</b>
+                      {o.storage_gb ? ` · ${gb(o.storage_gb)}` : ''}
+                      {o.battery != null ? ` · ${o.battery}%` : ''}
+                      {o.asking_price != null ? ` · pide $${o.asking_price.toLocaleString('es-CL')}` : ''}
+                      <span className="text-gray-400"> · {o.status}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-gray-50">
                 {messages.map((m) => (
                   <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : 'justify-start'}`}>

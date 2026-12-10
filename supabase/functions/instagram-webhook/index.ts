@@ -1,6 +1,7 @@
 // Webhook de Instagram: Meta llama aquí cada vez que llega (o se envía) un DM.
 // GET = verificación del webhook. POST = eventos, firmados con el App Secret.
 import { getConfig, graph, freshToken, serviceClient, storeMessage } from '../_shared/ig.ts';
+import { offersFromChat } from '../_shared/offer-store.ts';
 
 async function validSignature(secret: string, body: string, header: string | null) {
   if (!header?.startsWith('sha256=')) return false;
@@ -34,6 +35,7 @@ Deno.serve(async (req) => {
   try { body = JSON.parse(raw); } catch { return new Response('bad json', { status: 400 }); }
   await sb.from('ig_config').update({ last_webhook_at: new Date().toISOString() }).eq('id', 1);
 
+  const inbound = new Set<string>();
   const names = new Map<string, { username?: string; name?: string }>();
   for (const entry of body.entry ?? []) {
     const ownerId = String(entry.id ?? cfg.ig_user_id ?? '');
@@ -54,6 +56,7 @@ Deno.serve(async (req) => {
         } catch { who = {}; }
         names.set(igsid, who ?? {});
       }
+      if (!echo && m.text) inbound.add(igsid);
       try {
         await storeMessage(sb, {
           igsid,
@@ -68,6 +71,12 @@ Deno.serve(async (req) => {
       } catch (e) {
         await sb.from('ig_config').update({ last_error: `webhook: ${(e as Error).message}` }).eq('id', 1);
       }
+    }
+  }
+  // Busca ofertas en los chats que recibieron texto (modelo, capacidad, batería...).
+  for (const igsid of inbound) {
+    try { await offersFromChat(sb, igsid); } catch (e) {
+      await sb.from('ig_config').update({ last_error: `ofertas: ${(e as Error).message}` }).eq('id', 1);
     }
   }
   // Meta reintenta si no recibe 200 rápido.

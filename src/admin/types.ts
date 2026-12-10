@@ -48,6 +48,7 @@ export interface Offer {
   status: OfferStatus;
   notes: string | null;
   ref_code?: string | null;
+  ig_igsid?: string | null;
 }
 
 export interface Settings {

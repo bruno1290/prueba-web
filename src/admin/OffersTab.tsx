@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { MessageCircle, Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { MarketPrice, Offer, OfferStatus, Settings } from './types';
 import type { QuoteQuery } from './quote';
@@ -17,9 +17,10 @@ const input = 'rounded-xl border px-3 py-2 w-full';
 interface Props {
   offers: Offer[]; prices: MarketPrice[]; settings: Settings; onChange: () => void; onQuote: (q: QuoteQuery) => void;
   prefill?: { ig_user: string; details: string } | null; onPrefillUsed?: () => void;
+  onOpenChat?: (igsid: string) => void;
 }
 
-export default function OffersTab({ offers, prices, settings, onChange, onQuote, prefill, onPrefillUsed }: Props) {
+export default function OffersTab({ offers, prices, settings, onChange, onQuote, prefill, onPrefillUsed, onOpenChat }: Props) {
   const [filter, setFilter] = useState<OfferStatus | ''>('');
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
@@ -136,9 +137,14 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
                     )}
                     {o.contact && <div className="text-gray-500">{o.contact}</div>}
                     <div className="text-xs text-gray-400">{o.source}{o.ref_code ? ` · ${o.ref_code}` : ''}{o.comuna ? ` · ${o.comuna}` : ''}</div>
+                    {o.ig_igsid && onOpenChat && (
+                      <button onClick={() => onOpenChat(o.ig_igsid!)} className="mt-1 inline-flex items-center gap-1 text-xs text-[#00A84E] hover:underline">
+                        <MessageCircle className="h-3.5 w-3.5" /> Ver chat
+                      </button>
+                    )}
                   </td>
                   <td className="p-3">
-                    <div className="font-medium">{o.model}{o.storage_gb ? ` ${o.storage_gb} GB` : ''}</div>
+                    <div className="font-medium">{o.model}{o.storage_gb ? (o.storage_gb >= 1024 ? ` ${o.storage_gb / 1024} TB` : ` ${o.storage_gb} GB`) : ''}</div>
                     {o.details && <div className="text-xs text-gray-500">{o.details}</div>}
                     {o.notes && <div className="text-xs text-gray-400 italic">{o.notes}</div>}
                     <button
