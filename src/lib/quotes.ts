@@ -51,23 +51,3 @@ export function quoteCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(bytes, (b) => abc[b % abc.length]).join('');
 }
-
-export type MaxPrice = { max: number | null; reason?: 'instagram' | 'bateria' | 'pocos_datos'; samples?: number };
-
-// Compra máxima según el estudio de precios. Si falla o no hay datos suficientes, devuelve max = null.
-export async function fetchMaxPrice(model: string, storageGb: number | null, battery: number | null): Promise<MaxPrice> {
-  try {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/public_max_price`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_model: model, p_storage_gb: storageGb, p_battery: battery }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!r.ok) return { max: null };
-    return (await r.json()) as MaxPrice;
-  } catch {
-    return { max: null };
-  }
-}
-
-export const clp = (n: number) => `$${n.toLocaleString('es-CL')}`;

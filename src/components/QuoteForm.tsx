@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Instagram } from 'lucide-react';
 import { instagramDmWithRef } from '../lib/contact';
-import { clp, fetchMaxPrice, quoteCode, saveWebQuote, toGb, type MaxPrice } from '../lib/quotes';
+import { quoteCode, saveWebQuote, toGb } from '../lib/quotes';
 import { DEVICES, REPLACED_PARTS } from '../data/devices';
 
 type Kind = keyof typeof DEVICES;
@@ -25,25 +25,18 @@ export default function QuoteForm() {
   const [message, setMessage] = useState('');
   const [dmLink, setDmLink] = useState('');
   const [code, setCode] = useState('');
-  const [price, setPrice] = useState<MaxPrice | null>(null);
-  const [loading, setLoading] = useState(false);
 
   const models = Object.keys(DEVICES[kind]);
   const capacities = model && model !== OTHER ? DEVICES[kind][model] : ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB'];
 
   const togglePart = (p: string) => setParts((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]));
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
     const modelo = model === OTHER ? otherModel : model;
     const cambiadas = [...parts, otherPart.trim()].filter(Boolean).join(', ');
     const ref = quoteCode();
     const link = instagramDmWithRef(ref);
-    setLoading(true);
-    const p = await fetchMaxPrice(modelo, toGb(capacity), battery ? Number(battery) : null);
-    setLoading(false);
-    setPrice(p);
     const lines = [
       `Hola Dropped, quiero vender mi equipo (cotización ${ref}):`,
       `Modelo: ${modelo}`,
@@ -51,7 +44,6 @@ export default function QuoteForm() {
       kind !== 'MacBook' || battery ? `% Salud batería: ${battery}%` : '',
       `Detalles: ${details.trim() || 'Sin detalles'}`,
       `Piezas cambiadas: ${replaced === 'Sí' ? `Sí (${cambiadas || 'no especificó'})` : 'No'}`,
-      p.max ? `La web me cotizó hasta ${clp(p.max)}` : '',
     ].filter(Boolean);
     const text = lines.join('\n');
     saveWebQuote({
@@ -60,7 +52,7 @@ export default function QuoteForm() {
       battery: battery ? Number(battery) : null,
       details: details.trim() || null,
       igUser: igUser.trim().replace(/^@/, '') || null,
-      notes: `${kind} · Piezas cambiadas: ${replaced === 'Sí' ? cambiadas || 'sí, no especificó' : 'No'}${p.max ? ` · Web cotizó hasta ${clp(p.max)}` : ''}`,
+      notes: `${kind} · Piezas cambiadas: ${replaced === 'Sí' ? cambiadas || 'sí, no especificó' : 'No'}`,
       ref,
     });
     setMessage(text);
@@ -77,14 +69,14 @@ export default function QuoteForm() {
       copied = false;
     }
     setSent(copied ? 'copied' : 'manual');
-    setTimeout(() => document.getElementById('q-resultado')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    window.open(link, '_blank', 'noopener');
   };
 
   return (
     <section id="cotiza" className="bg-white py-20 md:py-28">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="mb-4 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Cotiza tu equipo</h2>
-        <p className="text-center text-gray-600 mb-10">Completa los datos y te mostramos cuánto podemos pagar. Para cerrar, nos escribes por Instagram.</p>
+        <p className="text-center text-gray-600 mb-10">Completa los datos y envíanos la cotización por Instagram. Te respondemos por ahí con la oferta.</p>
 
         <form onSubmit={submit} className="space-y-5 rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">
           <div className="grid grid-cols-3 gap-2">
@@ -183,32 +175,21 @@ export default function QuoteForm() {
             disabled={!replaced}
             className="w-full inline-flex items-center justify-center gap-2 bg-brand text-ink font-semibold text-lg px-8 py-4 rounded-full hover:bg-ink hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-brand disabled:hover:text-ink"
           >
-            {loading ? 'Cotizando…' : 'Cotizar'}
+            <Instagram className="h-5 w-5" /> Enviar por Instagram
           </button>
           {!replaced && <p className="text-xs text-center text-gray-500">Indica si tiene piezas cambiadas para enviar.</p>}
           {sent && (
-            <div id="q-resultado" className="rounded-2xl border-2 border-brand bg-brand-soft p-5 text-ink space-y-3">
-              {price?.max ? (
-                <div className="text-center">
-                  <p className="text-sm text-gray-600">Te podemos pagar hasta</p>
-                  <p className="text-4xl font-black tracking-tight">{clp(price.max)}</p>
-                  <p className="mt-1 text-xs text-gray-500">Precio final según revisión del equipo en persona.</p>
-                </div>
-              ) : (
-                <p className="flex items-center gap-2 text-lg font-bold">
-                  <CheckCircle2 className="h-6 w-6 text-brand-dark" />
-                  {price?.reason === 'bateria' ? 'Con esa batería lo vemos caso a caso' : 'Este equipo lo cotizamos por Instagram'}
-                </p>
-              )}
+            <div className="rounded-2xl border-2 border-brand bg-brand-soft p-5 text-ink space-y-3">
+              <p className="flex items-center gap-2 text-lg font-bold">
+                <CheckCircle2 className="h-6 w-6 text-brand-dark" /> Último paso: envíanos el mensaje
+              </p>
               <p className="text-sm">
-                {price?.max ? 'Para cerrar la venta, ' : 'Escríbenos y te damos el precio al tiro: '}
-                abre el chat de @dropped.cl,{' '}
-                {sent === 'copied' ? 'pega el mensaje (ya está copiado)' : 'copia el texto de abajo'} y envíalo. Código <b>{code}</b>.
+                Tu cotización <b>{code}</b> todavía no nos llega. Ábrela en Instagram,{' '}
+                {sent === 'copied' ? 'pega el mensaje (ya está copiado)' : 'copia el texto de abajo'} y apreta enviar.
               </p>
               {sent === 'manual' && <pre className="whitespace-pre-wrap rounded-xl bg-white p-3 font-sans text-sm text-ink-700">{message}</pre>}
               <a
                 href={dmLink} target="_blank" rel="noopener noreferrer"
-                onClick={() => { navigator.clipboard?.writeText(message).catch(() => undefined); }}
                 className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 font-semibold text-white"
               >
                 <Instagram className="h-5 w-5" /> Abrir chat de @dropped.cl
