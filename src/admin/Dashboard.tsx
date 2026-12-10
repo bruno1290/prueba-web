@@ -7,10 +7,11 @@ import ListingsTab from './ListingsTab';
 import OffersTab from './OffersTab';
 import EvolutionTab from './EvolutionTab';
 import QuoteTab from './QuoteTab';
+import DmsTab from './DmsTab';
 import { emptyQuote, type QuoteQuery } from './quote';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
+type Tab = 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
@@ -26,6 +27,16 @@ export default function Dashboard({ email }: { email: string }) {
   const [notice, setNotice] = useState('');
   const [importing, setImporting] = useState(false);
   const [quote, setQuote] = useState<QuoteQuery>(emptyQuote);
+  const [unread, setUnread] = useState(0);
+  const [offerPrefill, setOfferPrefill] = useState<{ ig_user: string; details: string } | null>(null);
+  const loadUnread = useCallback(async () => {
+    const { data } = await supabase.from('ig_contacts').select('unread').gt('unread', 0);
+    setUnread((data ?? []).reduce((n, r) => n + (r as { unread: number }).unread, 0));
+  }, []);
+  const newOfferFromDm = (p: { ig_user: string; details: string }) => {
+    setOfferPrefill(p);
+    setTab('ofertas');
+  };
   const openQuote = (q: QuoteQuery) => {
     setQuote(q);
     setTab('cotizar');
@@ -88,9 +99,11 @@ export default function Dashboard({ email }: { email: string }) {
 
   useEffect(() => {
     load();
-  }, [load]);
+    loadUnread();
+  }, [load, loadUnread]);
 
   const tabs: { id: Tab; label: string; count: number }[] = [
+    { id: 'dms', label: 'DMs', count: unread },
     { id: 'ofertas', label: 'Ofertas Instagram', count: offers.filter((o) => o.status === 'nueva').length },
     { id: 'cotizar', label: 'Cotizar', count: listings.length },
     { id: 'precios', label: 'Precios de mercado', count: prices.length },
@@ -145,7 +158,8 @@ export default function Dashboard({ email }: { email: string }) {
         {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} monthly={monthly} />}
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
         {settings && tab === 'cotizar' && <QuoteTab listings={listings} settings={settings} query={quote} onQuery={setQuote} />}
-        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} />}
+        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} />}
+        {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} />}
       </main>
     </div>
   );

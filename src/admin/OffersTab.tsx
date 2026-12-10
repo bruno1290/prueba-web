@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { MarketPrice, Offer, OfferStatus, Settings } from './types';
@@ -14,14 +14,25 @@ const empty = {
 };
 const input = 'rounded-xl border px-3 py-2 w-full';
 
-interface Props { offers: Offer[]; prices: MarketPrice[]; settings: Settings; onChange: () => void; onQuote: (q: QuoteQuery) => void }
+interface Props {
+  offers: Offer[]; prices: MarketPrice[]; settings: Settings; onChange: () => void; onQuote: (q: QuoteQuery) => void;
+  prefill?: { ig_user: string; details: string } | null; onPrefillUsed?: () => void;
+}
 
-export default function OffersTab({ offers, prices, settings, onChange, onQuote }: Props) {
+export default function OffersTab({ offers, prices, settings, onChange, onQuote, prefill, onPrefillUsed }: Props) {
   const [filter, setFilter] = useState<OfferStatus | ''>('');
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Viene desde la pestaña DMs: abre el formulario con el usuario y lo que escribió.
+  useEffect(() => {
+    if (!prefill) return;
+    setForm({ ...empty, received_at: new Date().toISOString().slice(0, 10), source: 'DM', ig_user: prefill.ig_user, details: prefill.details });
+    setOpen(true);
+    onPrefillUsed?.();
+  }, [prefill, onPrefillUsed]);
 
   const rows = offers.filter((o) => !filter || o.status === filter);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
