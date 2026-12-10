@@ -53,3 +53,42 @@ $$;
 
 REVOKE ALL ON FUNCTION public.submit_web_quote_v2(text, integer, integer, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.submit_web_quote_v2(text, integer, integer, text, text, text, text) TO anon, authenticated;
+
+-- Precio máximo de compra para el cotizador público.
+-- Solo se muestra en modelos con base robusta (mínimo de avisos con el mismo modelo y capacidad).
+-- iPhone 11, iPhone 12, iPads y MacBooks siempre se cotizan por Instagram.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS public_min_samples int NOT NULL DEFAULT 8;
+
+CREATE OR REPLACE FUNCTION public.public_max_price(p_model text, p_storage_gb integer, p_battery integer DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  s settings;
+  n int;
+  med numeric;
+BEGIN
+  SELECT * INTO s FROM settings WHERE id = 1;
+  IF p_model IS NULL OR p_storage_gb IS NULL
+     OR p_model ~* '^iphone 1[12]\M' OR p_model ~* 'ipad|macbook' THEN
+    RETURN jsonb_build_object('max', NULL, 'reason', 'instagram');
+  END IF;
+  IF p_battery IS NOT NULL AND p_battery < s.min_battery THEN
+    RETURN jsonb_build_object('max', NULL, 'reason', 'bateria');
+  END IF;
+
+  SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY price)
+    INTO n, med
+  FROM market_listings
+  WHERE active AND source = 'marketplace'
+    AND lower(model) = lower(trim(p_model))
+    AND storage_gb = p_storage_gb
+    AND coalesce(listed_at, captured_at) >= current_date - s.max_listing_age_days;
+
+  IF n < s.public_min_samples OR med IS NULL THEN
+    RETURN jsonb_build_object('max', NULL, 'reason', 'pocos_datos');
+  END IF;
+  RETURN jsonb_build_object('max', round(med * (1 - s.target_margin) / 1000) * 1000, 'samples', n);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.public_max_price(text, integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.public_max_price(text, integer, integer) TO anon, authenticated;
