@@ -2,6 +2,7 @@
 // Solo para el admin del panel (se revisa is_admin() con la sesión del usuario).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, freshToken, getConfig, graph, isFacebookToken, json, serviceClient, setError, storeMessage } from '../_shared/ig.ts';
+import { offersFromAllChats } from '../_shared/offer-store.ts';
 
 const DAY = 86_400_000;
 
@@ -35,6 +36,13 @@ async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: str
   }
   await sb.from('ig_config').update({ last_sync_at: new Date().toISOString(), last_error: null }).eq('id', 1);
   return nuevos;
+}
+
+/** Después de sincronizar, busca ofertas nuevas en los chats (un error aquí no corta la sincronización). */
+async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string, me: string) {
+  const nuevos = await sync(sb, token, me);
+  const ofertas = await offersFromAllChats(sb).catch(() => 0);
+  return { nuevos, ofertas };
 }
 
 Deno.serve(async (req) => {
@@ -82,13 +90,12 @@ Deno.serve(async (req) => {
           webhook = (e as Error).message;
         }
       }
-      const nuevos = await sync(sb, token, igId);
-      return json({ username, webhook, nuevos });
+      return json({ username, webhook, ...(await syncAndDetect(sb, token, igId)) });
     }
 
     if (body.action === 'sync') {
       if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
-      return json({ nuevos: await sync(sb, token, cfg.ig_user_id) });
+      return json(await syncAndDetect(sb, token, cfg.ig_user_id));
     }
 
     if (body.action === 'send') {
