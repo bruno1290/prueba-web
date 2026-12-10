@@ -1,12 +1,12 @@
 // Acciones del panel: conectar la cuenta, sincronizar conversaciones y responder DMs.
 // Solo para el admin del panel (se revisa is_admin() con la sesión del usuario).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cors, freshToken, getConfig, graph, json, serviceClient, setError, storeMessage } from '../_shared/ig.ts';
+import { cors, freshToken, getConfig, graph, isFacebookToken, json, serviceClient, setError, storeMessage } from '../_shared/ig.ts';
 
 const DAY = 86_400_000;
 
 async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: string) {
-  let url = `/me/conversations?platform=instagram&limit=25&fields=id,updated_time,participants,messages.limit(25){id,created_time,from,to,message,attachments}`;
+  let url = `/${me}/conversations?platform=instagram&limit=25&fields=id,updated_time,participants,messages.limit(25){id,created_time,from,to,message,attachments}`;
   let nuevos = 0;
   for (let page = 0; page < 4 && url; page++) {
     const res = await graph(url, token);
@@ -31,7 +31,7 @@ async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: str
       }
     }
     const next: string | undefined = res.paging?.next;
-    url = next ? next.replace(/^https:\/\/graph\.instagram\.com\/v[\d.]+/, '').replace(/([?&])access_token=[^&]*&?/, '$1') : '';
+    url = next ? next.replace(/^https:\/\/graph\.(instagram|facebook)\.com\/v[\d.]+/, '').replace(/([?&])access_token=[^&]*&?/, '$1') : '';
   }
   await sb.from('ig_config').update({ last_sync_at: new Date().toISOString(), last_error: null }).eq('id', 1);
   return nuevos;
@@ -56,17 +56,34 @@ Deno.serve(async (req) => {
     const token = await freshToken(sb, cfg);
 
     if (body.action === 'connect') {
-      const me = await graph('/me?fields=user_id,username', token);
-      const igId = String(me.user_id ?? me.id);
-      await sb.from('ig_config').update({ ig_user_id: igId, ig_username: me.username ?? null }).eq('id', 1);
+      let igId: string;
+      let username: string | null = null;
+      if (isFacebookToken(token)) {
+        // Inicio de sesión unificado: /me es el usuario de sistema, la cuenta de IG viene asignada.
+        const acc = await graph('/me/assigned_instagram_accounts', token);
+        const first = acc.data?.[0];
+        if (!first?.id) throw new Error('El token no tiene una cuenta de Instagram asignada.');
+        igId = String(first.id);
+        const info = await graph(`/${igId}?fields=username`, token).catch(() => ({}));
+        username = info.username ?? first.username ?? null;
+      } else {
+        const me = await graph('/me?fields=user_id,username', token);
+        igId = String(me.user_id ?? me.id);
+        username = me.username ?? null;
+      }
+      await sb.from('ig_config').update({ ig_user_id: igId, ig_username: username ?? igId }).eq('id', 1);
       let webhook = 'ok';
       try {
-        await graph('/me/subscribed_apps?subscribed_fields=messages', token, { method: 'POST' });
-      } catch (e) {
-        webhook = (e as Error).message;
+        await graph(`/${igId}/subscribed_apps?subscribed_fields=messages,messaging_referral`, token, { method: 'POST' });
+      } catch {
+        try {
+          await graph(`/${igId}/subscribed_apps?subscribed_fields=messages`, token, { method: 'POST' });
+        } catch (e) {
+          webhook = (e as Error).message;
+        }
       }
       const nuevos = await sync(sb, token, igId);
-      return json({ username: me.username, webhook, nuevos });
+      return json({ username, webhook, nuevos });
     }
 
     if (body.action === 'sync') {
@@ -83,7 +100,8 @@ Deno.serve(async (req) => {
       if (!c?.last_inbound_at || Date.now() - Date.parse(c.last_inbound_at) > DAY) {
         throw new Error('Pasaron más de 24 horas desde su último mensaje: Instagram solo deja responder desde la app.');
       }
-      const r = await graph('/me/messages', token, {
+      if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
+      const r = await graph(`/${cfg.ig_user_id}/messages`, token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipient: { id: igsid }, message: { text } }),

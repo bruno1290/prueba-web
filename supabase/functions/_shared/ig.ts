@@ -1,7 +1,13 @@
-// Utilidades compartidas para la API de Instagram (Instagram API with Instagram Login).
+// Utilidades compartidas para la API de Instagram.
+// Sirve con las dos configuraciones de Meta:
+// - Inicio de sesión con Instagram: token "IG..." contra graph.instagram.com (se renueva cada 60 días).
+// - Inicio de sesión unificado: token "EAA..." contra graph.facebook.com.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-export const GRAPH = 'https://graph.instagram.com/v24.0';
+const VERSION = 'v24.0';
+export const isFacebookToken = (token: string) => token.startsWith('EAA');
+export const graphBase = (token: string) =>
+  `https://graph.${isFacebookToken(token) ? 'facebook' : 'instagram'}.com/${VERSION}`;
 
 export const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -42,7 +48,8 @@ export async function setError(sb: SupabaseClient, msg: string | null) {
 export async function freshToken(sb: SupabaseClient, cfg: IgConfig): Promise<string> {
   if (!cfg.access_token) throw new Error('Falta el token de Instagram (pégalo en la pestaña DMs).');
   const age = cfg.token_refreshed_at ? Date.now() - Date.parse(cfg.token_refreshed_at) : Infinity;
-  if (age < 7 * 86_400_000) return cfg.access_token;
+  // Los tokens del inicio de sesión unificado no se renuevan con este endpoint.
+  if (isFacebookToken(cfg.access_token) || age < 7 * 86_400_000) return cfg.access_token;
   const r = await fetch(
     `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(cfg.access_token)}`,
   );
@@ -55,7 +62,7 @@ export async function freshToken(sb: SupabaseClient, cfg: IgConfig): Promise<str
 
 export async function graph(path: string, token: string, init?: RequestInit) {
   const sep = path.includes('?') ? '&' : '?';
-  const r = await fetch(`${GRAPH}${path}${sep}access_token=${encodeURIComponent(token)}`, init);
+  const r = await fetch(`${graphBase(token)}${path}${sep}access_token=${encodeURIComponent(token)}`, init);
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(j.error?.message ?? `Instagram respondió ${r.status}`);
   return j;

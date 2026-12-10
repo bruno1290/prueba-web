@@ -196,7 +196,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
       <div className="bg-white rounded-2xl shadow-sm p-6 max-w-2xl space-y-4">
         <h2 className="text-lg font-semibold">Conectar Instagram</h2>
         <p className="text-sm text-gray-600">
-          Copia estos dos datos en tu app de Meta (Instagram → Configurar webhooks), y luego pega abajo el token y el App Secret de Instagram.
+          Copia estos dos datos en tu app de Meta (Configurar webhooks) y luego pega abajo el token y la clave secreta de la app.
         </p>
         <div className="space-y-2 text-sm">
           <div>
@@ -216,7 +216,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange }: Props) {
           />
           <input
             type="password" autoComplete="off" className={input}
-            placeholder={status.has_secret ? 'App Secret de Instagram (ya guardado)' : 'App Secret de Instagram'}
+            placeholder={status.has_secret ? 'Clave secreta de la app (ya guardada)' : 'Clave secreta de la app'}
             value={secret} onChange={(e) => setSecret(e.target.value)} required={!status.has_secret}
           />
           <div className="flex gap-2">
