@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Instagram } from 'lucide-react';
-import { INSTAGRAM_DM } from '../lib/contact';
-import { saveWebQuote, toGb } from '../lib/quotes';
+import { instagramDmWithRef } from '../lib/contact';
+import { quoteCode, saveWebQuote, toGb } from '../lib/quotes';
 import { DEVICES, REPLACED_PARTS } from '../data/devices';
 
 type Kind = keyof typeof DEVICES;
@@ -23,6 +23,8 @@ export default function QuoteForm() {
   const [igUser, setIgUser] = useState('');
   const [sent, setSent] = useState<'' | 'copied' | 'manual'>('');
   const [message, setMessage] = useState('');
+  const [dmLink, setDmLink] = useState('');
+  const [code, setCode] = useState('');
 
   const models = Object.keys(DEVICES[kind]);
   const capacities = model && model !== OTHER ? DEVICES[kind][model] : ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB'];
@@ -33,8 +35,10 @@ export default function QuoteForm() {
     e.preventDefault();
     const modelo = model === OTHER ? otherModel : model;
     const cambiadas = [...parts, otherPart.trim()].filter(Boolean).join(', ');
+    const ref = quoteCode();
+    const link = instagramDmWithRef(ref);
     const lines = [
-      'Hola Dropped, quiero vender mi equipo:',
+      `Hola Dropped, quiero vender mi equipo (cotización ${ref}):`,
       `Modelo: ${modelo}`,
       `Capacidad: ${capacity}`,
       kind !== 'MacBook' || battery ? `% Salud batería: ${battery}%` : '',
@@ -47,10 +51,13 @@ export default function QuoteForm() {
       storageGb: toGb(capacity),
       battery: battery ? Number(battery) : null,
       details: details.trim() || null,
-      igUser: igUser.trim() || null,
+      igUser: igUser.trim().replace(/^@/, '') || null,
       notes: `${kind} · Piezas cambiadas: ${replaced === 'Sí' ? cambiadas || 'sí, no especificó' : 'No'}`,
+      ref,
     });
     setMessage(text);
+    setCode(ref);
+    setDmLink(link);
     // Instagram no permite precargar el mensaje: lo copiamos y abrimos el chat para que el cliente lo pegue.
     let copied = false;
     try {
@@ -62,14 +69,14 @@ export default function QuoteForm() {
       copied = false;
     }
     setSent(copied ? 'copied' : 'manual');
-    window.open(INSTAGRAM_DM, '_blank', 'noopener');
+    window.open(link, '_blank', 'noopener');
   };
 
   return (
     <section id="cotiza" className="bg-white py-20 md:py-28">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="mb-4 text-center text-4xl font-black tracking-tight text-ink md:text-5xl">Cotiza tu equipo</h2>
-        <p className="text-center text-gray-600 mb-10">Completa los datos, copiamos tu cotización y se abre nuestro Instagram para que la pegues en el chat.</p>
+        <p className="text-center text-gray-600 mb-10">Completa los datos y envíanos la cotización por Instagram. Te respondemos por ahí con la oferta.</p>
 
         <form onSubmit={submit} className="space-y-5 rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">
           <div className="grid grid-cols-3 gap-2">
@@ -116,8 +123,13 @@ export default function QuoteForm() {
           </div>
 
           <div>
-            <label className={label} htmlFor="q-ig">Tu usuario de Instagram <span className="font-normal text-gray-400">(opcional)</span></label>
-            <input id="q-ig" placeholder="@tuusuario" value={igUser} onChange={(e) => setIgUser(e.target.value)} className={inputClass} />
+            <label className={label} htmlFor="q-ig">Tu usuario de Instagram</label>
+            <input
+              id="q-ig" required minLength={2} placeholder="@tuusuario" autoCapitalize="none" autoCorrect="off"
+              pattern="@?[A-Za-z0-9._]{2,30}" title="Tu usuario de Instagram, sin espacios"
+              value={igUser} onChange={(e) => setIgUser(e.target.value)} className={inputClass}
+            />
+            <p className="mt-1 text-xs text-gray-500">Para encontrar tu mensaje y responderte.</p>
           </div>
 
           <div>
@@ -167,15 +179,28 @@ export default function QuoteForm() {
           </button>
           {!replaced && <p className="text-xs text-center text-gray-500">Indica si tiene piezas cambiadas para enviar.</p>}
           {sent && (
-            <div className="rounded-2xl border border-brand/40 bg-brand-soft p-4 text-sm text-ink">
-              <p className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 className="h-5 w-5 text-brand-dark" />
-                {sent === 'copied' ? 'Cotización copiada. Pégala en el chat de Instagram y envíala.' : 'Copia este texto y pégalo en el chat de Instagram:'}
+            <div className="rounded-2xl border-2 border-brand bg-brand-soft p-5 text-ink space-y-3">
+              <p className="flex items-center gap-2 text-lg font-bold">
+                <CheckCircle2 className="h-6 w-6 text-brand-dark" /> Último paso: envíanos el mensaje
               </p>
-              {sent === 'manual' && <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-white p-3 font-sans text-ink-700">{message}</pre>}
-              <a href={INSTAGRAM_DM} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-semibold text-brand-dark underline">
-                ¿No se abrió? Abrir chat de @dropped.cl
+              <p className="text-sm">
+                Tu cotización <b>{code}</b> todavía no nos llega. Ábrela en Instagram,{' '}
+                {sent === 'copied' ? 'pega el mensaje (ya está copiado)' : 'copia el texto de abajo'} y apreta enviar.
+              </p>
+              {sent === 'manual' && <pre className="whitespace-pre-wrap rounded-xl bg-white p-3 font-sans text-sm text-ink-700">{message}</pre>}
+              <a
+                href={dmLink} target="_blank" rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 font-semibold text-white"
+              >
+                <Instagram className="h-5 w-5" /> Abrir chat de @dropped.cl
               </a>
+              <button
+                type="button"
+                onClick={() => { navigator.clipboard?.writeText(message).then(() => setSent('copied'), () => setSent('manual')); }}
+                className="w-full text-sm font-semibold text-brand-dark underline"
+              >
+                Copiar el mensaje otra vez
+              </button>
             </div>
           )}
         </form>
