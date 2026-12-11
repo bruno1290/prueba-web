@@ -72,6 +72,8 @@ export interface Trade {
   trade_date: string | null;
   product: string;
   model: string | null;
+  category?: string | null;
+  channel?: string | null;
   kind: string | null;
   buy_price: number | null;
   sell_price: number | null;
