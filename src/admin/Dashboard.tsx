@@ -8,10 +8,11 @@ import OffersTab from './OffersTab';
 import EvolutionTab from './EvolutionTab';
 import QuoteTab from './QuoteTab';
 import DmsTab from './DmsTab';
+import StatsTab from './StatsTab';
 import { emptyQuote, type QuoteQuery } from './quote';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
+type Tab = 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
@@ -85,7 +86,7 @@ export default function Dashboard({ email }: { email: string }) {
       .limit(2000);
     const [h, tr, mp] = await Promise.all([
       sb.from('market_history').select('*').order('captured_at').limit(5000),
-      sb.from('trades').select('ext_id, trade_date, product, model, kind, buy_price, sell_price').limit(5000),
+      sb.from('trades').select('ext_id, trade_date, product, category, model, channel, kind, buy_price, sell_price').limit(5000),
       sb.from('monthly_prices').select('*').order('month').limit(5000),
     ]);
     setMonthly(mp.error ? [] : ((mp.data ?? []) as MonthlyPrice[]));
@@ -114,6 +115,7 @@ export default function Dashboard({ email }: { email: string }) {
     { id: 'precios', label: 'Precios de mercado', count: prices.length },
     { id: 'evolucion', label: 'Evolución', count: new Set(history.map((x) => x.captured_at)).size },
     { id: 'avisos', label: 'Avisos', count: listings.length },
+    { id: 'stats', label: 'Stats negocio', count: trades.filter((t) => t.kind === 'Venta').length },
   ];
 
   return (
@@ -164,6 +166,7 @@ export default function Dashboard({ email }: { email: string }) {
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
         {settings && tab === 'cotizar' && <QuoteTab listings={listings} settings={settings} query={quote} onQuery={setQuote} />}
         {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} onOpenChat={openChat} />}
+        {tab === 'stats' && <StatsTab trades={trades} />}
         {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} onOffersChange={load} onOpenOffers={() => setTab('ofertas')} openIgsid={chatTarget} />}
       </main>
     </div>
