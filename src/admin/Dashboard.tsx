@@ -8,11 +8,12 @@ import OffersTab from './OffersTab';
 import EvolutionTab from './EvolutionTab';
 import QuoteTab from './QuoteTab';
 import DmsTab from './DmsTab';
+import AdsTab from './AdsTab';
 import StatsTab from './StatsTab';
 import { emptyQuote, type QuoteQuery } from './quote';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
+type Tab = 'anuncios' | 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
@@ -29,6 +30,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [importing, setImporting] = useState(false);
   const [quote, setQuote] = useState<QuoteQuery>(emptyQuote);
   const [unread, setUnread] = useState(0);
+  const [adsCount, setAdsCount] = useState(0);
   const [offerPrefill, setOfferPrefill] = useState<{ ig_user: string; details: string } | null>(null);
   const [chatTarget, setChatTarget] = useState<string | null>(null);
   const openChat = (igsid: string) => {
@@ -106,6 +108,11 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => {
     load();
     loadUnread();
+    supabase
+      .from('ads')
+      .select('id', { count: 'exact', head: true })
+      .neq('status', 'archivado')
+      .then(({ count }) => setAdsCount(count ?? 0));
   }, [load, loadUnread]);
 
   const tabs: { id: Tab; label: string; count: number }[] = [
@@ -116,6 +123,7 @@ export default function Dashboard({ email }: { email: string }) {
     { id: 'evolucion', label: 'Evolución', count: new Set(history.map((x) => x.captured_at)).size },
     { id: 'avisos', label: 'Avisos', count: listings.length },
     { id: 'stats', label: 'Stats negocio', count: trades.filter((t) => t.kind === 'Venta').length },
+    { id: 'anuncios', label: 'Anuncios', count: adsCount },
   ];
 
   return (
@@ -167,6 +175,7 @@ export default function Dashboard({ email }: { email: string }) {
         {settings && tab === 'cotizar' && <QuoteTab listings={listings} settings={settings} query={quote} onQuery={setQuote} />}
         {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} onOpenChat={openChat} />}
         {tab === 'stats' && <StatsTab trades={trades} />}
+        {tab === 'anuncios' && <AdsTab onCountChange={setAdsCount} />}
         {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} onOffersChange={load} onOpenOffers={() => setTab('ofertas')} openIgsid={chatTarget} />}
       </main>
     </div>
