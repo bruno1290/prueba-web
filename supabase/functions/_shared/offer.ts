@@ -255,3 +255,108 @@ export function detectOffers(msgs: InMsg[]): Detected[] {
   for (const o of out) o.source_text = o.source_text.slice(0, 600);
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Seguimiento del trato: precio que ofreció Dropped, si el cliente aceptó y si ya se compró.
+
+export interface ChatMsg {
+  mid: string;
+  direction: 'in' | 'out';
+  text: string | null;
+  sent_at: string;
+}
+
+export interface Deal {
+  our_price: number | null;
+  price_at: string | null;
+  accepted_at: string | null;
+  accept_text: string | null;
+  bought_at: string | null; // el cliente mandó sus datos bancarios o Bruno avisó la transferencia
+  comuna: string | null;
+  pickup_note: string | null; // lo último que dijo el cliente sobre dónde o cuándo
+}
+
+/** Precio que ofrece Dropped en un mensaje suyo ("podemos pagar 250.000", "en 315.000 podríamos recibirlo"). */
+export function findOurPrice(text: string): number | null {
+  if (!/(pagar|pagamos|recibir|ofrecer|ofrecemos|ofrezco|valor|podemos|podr[ií]amos|damos|te doy)/i.test(text)) return null;
+  const m = text.match(/\b(\d{2,3}(?:\.\d{3})+|\d{2,3}\s*(?:mil|lucas|k)\b)/i);
+  if (!m) return null;
+  const raw = m[1].toLowerCase();
+  const n = /mil|luca|k/.test(raw) ? Number(raw.replace(/\D/g, '')) * 1000 : Number(raw.replace(/\./g, ''));
+  return n >= 20_000 && n <= 3_000_000 ? n : null;
+}
+
+const REJECT =
+  /(no,?\s*(muchas\s*)?gracias|muy bajo|es bajo|poco|lo vend[ií]|ya lo vend|seguir[eé] cotizando|me (est[aá]n\s+)?ofrec|me han ofrecido|no me (sirve|acomoda|conviene)|lo (voy a )?pensar|lo pienso|otro lado|gracias por la oferta|déjame pensarlo|dejame pensarlo|no por ahora|esperaba m[aá]s)/i;
+const ACCEPT_WORDS = /^(perfect[oa]+|dale+|ok+|okey|oka+|listo+|trato|hecho|de acuerdo|vamos|bac+[aá]+n+|s[ií]+|sip|va|ya+|buena+|me sirve|me tinca|acepto)\b/i;
+const ACCEPT_ANY =
+  /(me tinca|me sirve|acepto|trato hecho|cerramos|te (lo|los|la) vendo|d[oó]nde (est[aá]n|quedan|se ubican|los encuentro)|cu[aá]l es la direcci[oó]n|me (das|mandas|pasas) la direcci[oó]n|a qu[eé] hora|cu[aá]ndo (puedo|paso|voy|vienes|lo buscan)|ir[ií]a|lo llevo|te lo llevo|paso a dejarlo|voy para all[aá]|pueden venir|pueden ir a buscarlo|me lo vienen a buscar)/i;
+const BANK = /\b(rut|cuenta\s*(corriente|vista|rut)|banco|tenpo|mach|mercado\s*pago)\b[\s\S]*\d{5,}/i;
+const OUR_PAID = /(transfer[ií]|transferido|te (acabo de )?transfer|ah[ií] va la transferencia|listo el pago|pago (hecho|realizado))/i;
+
+const COMUNAS = [
+  'Las Condes', 'Vitacura', 'Lo Barnechea', 'La Reina', 'Providencia', 'Ñuñoa', 'Peñalolén', 'La Florida', 'Macul',
+  'Santiago Centro', 'Santiago', 'Independencia', 'Recoleta', 'Huechuraba', 'Conchalí', 'Quilicura', 'Renca',
+  'Quinta Normal', 'Estación Central', 'Lo Prado', 'Pudahuel', 'Cerro Navia', 'Maipú', 'Cerrillos', 'San Miguel',
+  'San Joaquín', 'La Cisterna', 'El Bosque', 'San Bernardo', 'La Granja', 'La Pintana', 'San Ramón', 'Lo Espejo',
+  'Pedro Aguirre Cerda', 'Puente Alto', 'Pirque', 'Colina', 'Chicureo', 'Lampa', 'Buin', 'Talagante', 'Padre Hurtado',
+  'Peñaflor', 'Calera de Tango', 'Santa María',
+];
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const COMUNA_RE = COMUNAS.map((c) => [new RegExp(`\\b${fold(c)}\\b`), c] as const);
+
+export function findComuna(text: string): string | null {
+  const t = fold(text);
+  for (const [re, c] of COMUNA_RE) if (re.test(t)) return c;
+  return null;
+}
+
+/**
+ * Lee la conversación desde que el cliente nombró el equipo y sigue el trato:
+ * el último precio que ofreció Dropped, si el cliente aceptó (y no se arrepintió) y si ya se pagó.
+ */
+export function analyzeDeal(msgs: ChatMsg[]): Deal {
+  const deal: Deal = { our_price: null, price_at: null, accepted_at: null, accept_text: null, bought_at: null, comuna: null, pickup_note: null };
+  const sorted = [...msgs].filter((m) => m.text && m.text.trim()).sort((a, b) => a.sent_at.localeCompare(b.sent_at));
+  for (const m of sorted) {
+    const text = m.text!.trim();
+    if (m.direction === 'out') {
+      const p = findOurPrice(text);
+      if (p) {
+        // Un precio nuevo reinicia el trato (si ya habían aceptado otro valor, vale el último).
+        if (p !== deal.our_price) {
+          deal.our_price = p;
+          deal.price_at = m.sent_at;
+          if (!deal.bought_at) {
+            deal.accepted_at = null;
+            deal.accept_text = null;
+          }
+        }
+      }
+      if (deal.accepted_at && OUR_PAID.test(text)) deal.bought_at ??= m.sent_at;
+      continue;
+    }
+    // Mensajes del cliente.
+    const comuna = findComuna(text);
+    if (comuna) deal.comuna = comuna;
+    if (!deal.our_price) continue;
+    if (REJECT.test(text)) {
+      if (!deal.bought_at) {
+        deal.accepted_at = null;
+        deal.accept_text = null;
+      }
+      continue;
+    }
+    if (!deal.accepted_at && (ACCEPT_ANY.test(text) || ACCEPT_WORDS.test(text)) && !/\?\s*$/.test(text.replace(/d[oó]nde.*\?/i, ''))) {
+      deal.accepted_at = m.sent_at;
+      deal.accept_text = text.slice(0, 200);
+      if (comuna || text.length > 25) deal.pickup_note = text.slice(0, 200);
+      continue;
+    }
+    if (deal.accepted_at) {
+      if (BANK.test(text)) deal.bought_at ??= m.sent_at;
+      else if (text.length > 3) deal.pickup_note = text.slice(0, 200);
+    }
+  }
+  return deal;
+}

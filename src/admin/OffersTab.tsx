@@ -5,6 +5,7 @@ import type { MarketPrice, Offer, OfferStatus, Settings } from './types';
 import type { QuoteQuery } from './quote';
 import { clp } from './format';
 import { findPrice, maxBuyPrice, verdict } from './pricing';
+import PickupList from './PickupList';
 
 const STATUSES: OfferStatus[] = ['nueva', 'negociando', 'comprada', 'descartada'];
 const empty = {
@@ -97,6 +98,8 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
       </div>
 
       {error && <div className="rounded-xl bg-red-50 text-red-700 p-3">{error}</div>}
+
+      <PickupList offers={offers} onChange={onChange} onOpenChat={onOpenChat} />
 
       {open && (
         <form onSubmit={save} className="bg-white rounded-2xl shadow-sm p-4 grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -196,10 +199,16 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
                     <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value as OfferStatus)} className="rounded-lg border px-2 py-1">
                       {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    {o.status === 'comprada' && onBought && (
+                    {o.our_price != null && (
+                      <div className="text-xs text-gray-500 mt-1 whitespace-nowrap">
+                        Ofreciste {clp(Number(o.our_price))}{o.accepted_at ? ' · aceptó ✓' : ''}
+                      </div>
+                    )}
+                    {o.trade_id != null && <div className="text-xs text-[#00A84E] whitespace-nowrap">Compra N° {o.trade_id}</div>}
+                    {o.status === 'comprada' && o.trade_id == null && onBought && (
                       <button
                         onClick={() => onBought({
-                          model: p?.model ?? o.model, storage_gb: o.storage_gb, battery: o.battery, buy_price: o.asking_price,
+                          model: p?.model ?? o.model, storage_gb: o.storage_gb, battery: o.battery, buy_price: o.our_price ?? o.asking_price,
                           notes: o.ig_user ? `Oferta de @${o.ig_user.replace('@', '')}` : '',
                         })}
                         className="block mt-1 text-xs text-[#00A84E] hover:underline whitespace-nowrap"
