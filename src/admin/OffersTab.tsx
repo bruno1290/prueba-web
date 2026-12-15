@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle, Plus } from 'lucide-react';
+import { MessageCircle, Pencil, Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { MarketPrice, Offer, OfferStatus, Settings } from './types';
 import type { QuoteQuery } from './quote';
@@ -18,12 +18,15 @@ interface Props {
   offers: Offer[]; prices: MarketPrice[]; settings: Settings; onChange: () => void; onQuote: (q: QuoteQuery) => void;
   prefill?: { ig_user: string; details: string } | null; onPrefillUsed?: () => void;
   onOpenChat?: (igsid: string) => void;
+  onCalc?: (p: { model: string; buy: number | null; sell: number | null }) => void;
+  onBought?: (p: { model: string; storage_gb: number | null; battery: number | null; buy_price: number | null; notes: string }) => void;
 }
 
-export default function OffersTab({ offers, prices, settings, onChange, onQuote, prefill, onPrefillUsed, onOpenChat }: Props) {
+export default function OffersTab({ offers, prices, settings, onChange, onQuote, prefill, onPrefillUsed, onOpenChat, onCalc, onBought }: Props) {
   const [filter, setFilter] = useState<OfferStatus | ''>('');
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
+  const [editId, setEditId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,19 +47,35 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
     e.preventDefault();
     setSaving(true);
     setError('');
-    const { error } = await supabase.from('offers').insert({
+    const payload = {
       ...form,
       storage_gb: num(form.storage_gb),
       battery: num(form.battery),
       asking_price: num(form.asking_price),
       ig_user: form.ig_user || null, contact: form.contact || null,
       details: form.details || null, comuna: form.comuna || null, notes: form.notes || null,
-    });
+    };
+    const { error } = editId
+      ? await supabase.from('offers').update(payload).eq('id', editId)
+      : await supabase.from('offers').insert(payload);
     setSaving(false);
     if (error) return setError(error.message);
     setForm(empty);
+    setEditId(null);
     setOpen(false);
     onChange();
+  };
+
+  const edit = (o: Offer) => {
+    const str = (v: number | null | undefined) => (v == null ? '' : String(v));
+    setForm({
+      received_at: o.received_at.slice(0, 10), source: o.source, ig_user: o.ig_user ?? '', contact: o.contact ?? '',
+      model: o.model, storage_gb: str(o.storage_gb), battery: str(o.battery), icloud_locked: o.icloud_locked,
+      details: o.details ?? '', comuna: o.comuna ?? '', asking_price: str(o.asking_price), notes: o.notes ?? '',
+    });
+    setEditId(o.id);
+    setOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const setStatus = async (id: string, status: OfferStatus) => {
@@ -72,7 +91,7 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
           <option value="">Todas</option>
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <button onClick={() => setOpen(!open)} className="inline-flex items-center gap-2 bg-[#00D563] text-white font-medium px-4 py-2 rounded-xl">
+        <button onClick={() => { setOpen(!open || !!editId); setEditId(null); setForm(empty); }} className="inline-flex items-center gap-2 bg-[#00D563] text-white font-medium px-4 py-2 rounded-xl">
           <Plus className="h-4 w-4" /> Nueva oferta
         </button>
       </div>
@@ -99,7 +118,7 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
           </label>
           <input placeholder="Notas" value={form.notes} onChange={set('notes')} className={`${input} col-span-2 md:col-span-3`} />
           <button disabled={saving} className="bg-[#1f1f1d] text-white rounded-xl py-2 disabled:opacity-50">
-            {saving ? 'Guardando…' : 'Guardar'}
+            {saving ? 'Guardando…' : editId ? 'Guardar cambios' : 'Guardar'}
           </button>
         </form>
       )}
@@ -158,6 +177,14 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
                     >
                       Ver comparables
                     </button>
+                    {onCalc && (
+                      <button onClick={() => onCalc({ model: p?.model ?? o.model, buy: o.asking_price, sell: p?.mediana ?? null })} className="text-xs text-blue-600 hover:underline mt-1 ml-3">
+                        Calcular
+                      </button>
+                    )}
+                    <button onClick={() => edit(o)} className="text-xs text-gray-500 hover:text-gray-900 mt-1 ml-3 inline-flex items-center gap-1">
+                      <Pencil className="h-3 w-3" /> Editar
+                    </button>
                   </td>
                   <td className="p-3 text-right">{o.battery != null ? `${o.battery}%` : '—'}</td>
                   <td className="p-3 text-right font-semibold">{clp(o.asking_price)}</td>
@@ -169,6 +196,17 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
                     <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value as OfferStatus)} className="rounded-lg border px-2 py-1">
                       {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
+                    {o.status === 'comprada' && onBought && (
+                      <button
+                        onClick={() => onBought({
+                          model: p?.model ?? o.model, storage_gb: o.storage_gb, battery: o.battery, buy_price: o.asking_price,
+                          notes: o.ig_user ? `Oferta de @${o.ig_user.replace('@', '')}` : '',
+                        })}
+                        className="block mt-1 text-xs text-[#00A84E] hover:underline whitespace-nowrap"
+                      >
+                        Cargar compra
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

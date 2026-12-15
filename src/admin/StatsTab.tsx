@@ -2,9 +2,8 @@ import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Trade } from './types';
 import { clp } from './format';
+import { META_ANUAL, profit } from './trades';
 
-// Meta de utilidad anual de Bruno (Excel Dropped 2026, celda F73).
-const META_ANUAL = 5_000_000;
 const GREEN = '#00D563';
 const RED = '#e5484d';
 const GRID = '#e5e7eb';
@@ -12,7 +11,6 @@ const AXIS = { fontSize: 12, fill: '#666666' };
 const kclp = (v: number) => `$${Math.round(v / 1000)}k`;
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-const profit = (t: Trade) => Number(t.sell_price ?? 0) - Number(t.buy_price ?? 0);
 const pct = (v: number | null) => (v == null || !isFinite(v) ? '—' : `${Math.round(v * 100)}%`);
 
 /** Año de cada operación; las que no tienen fecha toman el año de la anterior por N°. */
@@ -79,7 +77,8 @@ function Table({ title, rows }: { title: string; rows: Row[] }) {
 }
 
 export default function StatsTab({ trades }: { trades: Trade[] }) {
-  const all = useMemo(() => withYear(trades), [trades]);
+  // Los equipos en stock (comprados y sin vender) no cuentan como gasto ni utilidad.
+  const all = useMemo(() => withYear(trades.filter((t) => t.kind !== 'En stock')), [trades]);
   const years = useMemo(() => [...new Set(all.map((t) => t.year).filter((y): y is number => y != null))].sort(), [all]);
   const [year, setYear] = useState<number | 'todos'>('todos');
 
@@ -88,7 +87,7 @@ export default function StatsTab({ trades }: { trades: Trade[] }) {
   const costs = rows.filter((t) => t.kind !== 'Venta');
 
   const vendido = sales.reduce((a, t) => a + Number(t.sell_price ?? 0), 0);
-  const invertido = sales.reduce((a, t) => a + Number(t.buy_price ?? 0), 0);
+  const invertido = sales.reduce((a, t) => a + Number(t.buy_price ?? 0) + Number(t.extra_cost ?? 0), 0);
   const bruta = vendido - invertido;
   const publicidad = costs.filter((t) => t.kind === 'Publicidad').reduce((a, t) => a - profit(t), 0);
   const otros = costs.filter((t) => t.kind !== 'Publicidad').reduce((a, t) => a - profit(t), 0);

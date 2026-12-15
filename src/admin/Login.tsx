@@ -26,9 +26,9 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1f1f1d] flex items-center justify-center p-4">
-      <form onSubmit={submit} className="bg-white rounded-2xl p-8 w-full max-w-sm space-y-4 shadow-xl">
-        <img src="/logo-header.png" alt="Dropped" className="h-12 mx-auto bg-[#1f1f1d] rounded-lg p-1" />
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+      <form onSubmit={submit} className="bg-white rounded-2xl p-8 w-full max-w-sm space-y-4 border shadow-sm">
+        <img src="/logo-light.png" alt="Dropped" className="h-14 mx-auto" />
         <h1 className="text-2xl font-bold text-center">Panel Dropped</h1>
         <input
           type="email" required placeholder="Correo" value={email} onChange={(e) => setEmail(e.target.value)}
