@@ -35,21 +35,26 @@ Deno.serve(async (req) => {
   try { body = JSON.parse(raw); } catch { return new Response('bad json', { status: 400 }); }
   await sb.from('ig_config').update({ last_webhook_at: new Date().toISOString() }).eq('id', 1);
 
+  const isPage = body.object === 'page';
   const inbound = new Set<string>();
   const names = new Map<string, { username?: string; name?: string }>();
   for (const entry of body.entry ?? []) {
-    const ownerId = String(entry.id ?? cfg.ig_user_id ?? '');
+    const ownerId = String(entry.id ?? (isPage ? cfg.page_id : cfg.ig_user_id) ?? '');
     for (const ev of entry.messaging ?? []) {
       const m = ev.message;
       if (!m?.mid || m.is_deleted) continue;
       const sender = String(ev.sender?.id ?? '');
       const recipient = String(ev.recipient?.id ?? '');
-      const echo = m.is_echo === true || (cfg.ig_user_id && sender === cfg.ig_user_id) || sender === ownerId;
+      const self = isPage ? cfg.page_id : cfg.ig_user_id;
+      const echo = m.is_echo === true || (!!self && sender === self) || sender === ownerId;
       const igsid = echo ? recipient : sender;
       if (!igsid) continue;
 
       let who = names.get(igsid);
-      if (!who && cfg.access_token) {
+      if (!who && isPage && cfg.page_token) {
+        try { who = await graph(`/${igsid}?fields=name`, cfg.page_token); } catch { who = {}; }
+        names.set(igsid, who ?? {});
+      } else if (!who && !isPage && cfg.access_token) {
         try {
           const token = await freshToken(sb, cfg);
           who = await graph(`/${igsid}?fields=username,name`, token);
@@ -67,6 +72,7 @@ Deno.serve(async (req) => {
           text: m.text ?? null,
           attachments: m.attachments ?? null,
           sentAt: new Date(Number(ev.timestamp) || Date.now()).toISOString(),
+          channel: isPage ? 'messenger' : 'instagram',
         });
       } catch (e) {
         await sb.from('ig_config').update({ last_error: `webhook: ${(e as Error).message}` }).eq('id', 1);

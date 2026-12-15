@@ -6,8 +6,10 @@ import { offersFromAllChats } from '../_shared/offer-store.ts';
 
 const DAY = 86_400_000;
 
-async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: string) {
-  let url = `/${me}/conversations?platform=instagram&limit=25&fields=id,updated_time,participants,messages.limit(25){id,created_time,from,to,message,attachments}`;
+type Channel = 'instagram' | 'messenger';
+
+async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: string, channel: Channel = 'instagram') {
+  let url = `/${me}/conversations?platform=${channel}&limit=25&fields=id,updated_time,participants,messages.limit(25){id,created_time,from,to,message,attachments}`;
   let nuevos = 0;
   for (let page = 0; page < 4 && url; page++) {
     const res = await graph(url, token);
@@ -19,7 +21,9 @@ async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: str
         const sentAt = msg.created_time ? new Date(msg.created_time).toISOString() : new Date().toISOString();
         const ok = await storeMessage(sb, {
           igsid: String(other.id),
-          username: other.username ?? null,
+          username: channel === 'instagram' ? other.username ?? null : null,
+          name: other.name ?? null,
+          channel,
           direction: out ? 'out' : 'in',
           mid: msg.id,
           text: msg.message || null,
@@ -34,15 +38,27 @@ async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: str
     const next: string | undefined = res.paging?.next;
     url = next ? next.replace(/^https:\/\/graph\.(instagram|facebook)\.com\/v[\d.]+/, '').replace(/([?&])access_token=[^&]*&?/, '$1') : '';
   }
-  await sb.from('ig_config').update({ last_sync_at: new Date().toISOString(), last_error: null }).eq('id', 1);
+  const col = channel === 'messenger' ? 'page_last_sync_at' : 'last_sync_at';
+  await sb.from('ig_config').update({ [col]: new Date().toISOString(), last_error: null }).eq('id', 1);
   return nuevos;
 }
 
+/** Messenger de la página de Facebook: usa el token de la página (no el de Instagram). */
+async function syncMessenger(sb: ReturnType<typeof serviceClient>, cfg: Awaited<ReturnType<typeof getConfig>>) {
+  if (!cfg.page_token || !cfg.page_id) return 0;
+  return await sync(sb, cfg.page_token, cfg.page_id, 'messenger');
+}
+
 /** Después de sincronizar, busca ofertas nuevas en los chats (un error aquí no corta la sincronización). */
-async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string, me: string) {
-  const nuevos = await sync(sb, token, me);
+async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string | null, me: string | null, cfg?: Awaited<ReturnType<typeof getConfig>>) {
+  let nuevos = token && me ? await sync(sb, token, me) : 0;
+  let messenger: string | null = null;
+  if (cfg?.page_token) {
+    try { nuevos += await syncMessenger(sb, cfg); } catch (e) { messenger = (e as Error).message; }
+  }
   const ofertas = await offersFromAllChats(sb).catch(() => 0);
-  return { nuevos, ofertas };
+  if (messenger) await setError(sb, `Messenger: ${messenger}`);
+  return { nuevos, ofertas, messenger };
 }
 
 Deno.serve(async (req) => {
@@ -61,6 +77,28 @@ Deno.serve(async (req) => {
 
   try {
     const cfg = await getConfig(sb);
+
+    if (body.action === 'connect_page') {
+      if (!cfg.page_token) throw new Error('Falta el token de la página (pégalo en Conexión > Messenger).');
+      const me = await graph('/me?fields=id,name', cfg.page_token);
+      const pageId = String(cfg.page_id || me.id || '');
+      if (!pageId) throw new Error('No se pudo leer el ID de la página.');
+      const page = await graph(`/${pageId}?fields=id,name`, cfg.page_token).catch(() => me);
+      await sb.from('ig_config').update({ page_id: pageId, page_name: page.name ?? me.name ?? pageId }).eq('id', 1);
+      cfg.page_id = pageId;
+      let webhook = 'ok';
+      try {
+        await graph(`/${pageId}/subscribed_apps?subscribed_fields=messages,message_echoes`, cfg.page_token, { method: 'POST' });
+      } catch (e) { webhook = (e as Error).message; }
+      const r = await syncAndDetect(sb, null, null, cfg);
+      if (r.messenger) throw new Error(r.messenger);
+      return json({ page: page.name ?? pageId, webhook, ...r });
+    }
+
+    if (body.action === 'sync' && !cfg.access_token && cfg.page_token) {
+      return json(await syncAndDetect(sb, null, null, cfg));
+    }
+
     const token = await freshToken(sb, cfg);
 
     if (body.action === 'connect') {
@@ -90,12 +128,12 @@ Deno.serve(async (req) => {
           webhook = (e as Error).message;
         }
       }
-      return json({ username, webhook, ...(await syncAndDetect(sb, token, igId)) });
+      return json({ username, webhook, ...(await syncAndDetect(sb, token, igId, cfg)) });
     }
 
     if (body.action === 'sync') {
       if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
-      return json(await syncAndDetect(sb, token, cfg.ig_user_id));
+      return json(await syncAndDetect(sb, token, cfg.ig_user_id, cfg));
     }
 
     if (body.action === 'send') {
@@ -103,18 +141,30 @@ Deno.serve(async (req) => {
       const text = String(body.text ?? '').trim();
       if (!igsid || !text) throw new Error('Falta el destinatario o el texto.');
       if (new TextEncoder().encode(text).length > 1000) throw new Error('El mensaje es muy largo (máx. 1000 caracteres).');
-      const { data: c } = await sb.from('ig_contacts').select('last_inbound_at').eq('igsid', igsid).maybeSingle();
+      const { data: c } = await sb.from('ig_contacts').select('last_inbound_at,channel').eq('igsid', igsid).maybeSingle();
+      const isMsgr = c?.channel === 'messenger';
       if (!c?.last_inbound_at || Date.now() - Date.parse(c.last_inbound_at) > DAY) {
-        throw new Error('Pasaron más de 24 horas desde su último mensaje: Instagram solo deja responder desde la app.');
+        throw new Error(`Pasaron más de 24 horas desde su último mensaje: ${isMsgr ? 'Messenger' : 'Instagram'} solo deja responder desde la app.`);
       }
-      if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
-      const r = await graph(`/${cfg.ig_user_id}/messages`, token, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipient: { id: igsid }, message: { text } }),
-      });
+      let r: any;
+      if (isMsgr) {
+        if (!cfg.page_token || !cfg.page_id) throw new Error('Primero conecta la página de Facebook.');
+        r = await graph(`/${cfg.page_id}/messages`, cfg.page_token, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipient: { id: igsid }, messaging_type: 'RESPONSE', message: { text } }),
+        });
+      } else {
+        if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
+        r = await graph(`/${cfg.ig_user_id}/messages`, token, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipient: { id: igsid }, message: { text } }),
+        });
+      }
       await storeMessage(sb, {
         igsid, direction: 'out', mid: r.message_id ?? crypto.randomUUID(), text, sentAt: new Date().toISOString(),
+        channel: isMsgr ? 'messenger' : 'instagram',
       });
       return json({ ok: true });
     }

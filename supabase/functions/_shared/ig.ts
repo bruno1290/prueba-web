@@ -32,6 +32,9 @@ export interface IgConfig {
   verify_token: string;
   ig_user_id: string | null;
   ig_username: string | null;
+  page_id: string | null;
+  page_token: string | null;
+  page_name: string | null;
 }
 
 export async function getConfig(sb: SupabaseClient): Promise<IgConfig> {
@@ -78,6 +81,8 @@ export interface StoreArgs {
   attachments?: unknown;
   sentAt: string;
   countUnread?: boolean;
+  /** 'messenger' marca el contacto como chat de la página de Facebook. */
+  channel?: 'instagram' | 'messenger';
 }
 
 export async function storeMessage(sb: SupabaseClient, m: StoreArgs): Promise<boolean> {
@@ -93,5 +98,8 @@ export async function storeMessage(sb: SupabaseClient, m: StoreArgs): Promise<bo
     p_count_unread: m.countUnread ?? true,
   });
   if (error) throw new Error(error.message);
+  if (m.channel === 'messenger') {
+    await sb.from('ig_contacts').update({ channel: 'messenger' }).eq('igsid', m.igsid).neq('channel', 'messenger');
+  }
   return data === true;
 }
