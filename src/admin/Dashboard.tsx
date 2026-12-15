@@ -10,10 +10,12 @@ import QuoteTab from './QuoteTab';
 import DmsTab from './DmsTab';
 import AdsTab from './AdsTab';
 import StatsTab from './StatsTab';
+import TradesTab, { type TradePrefill } from './TradesTab';
+import CalcTab, { type CalcSeed } from './CalcTab';
 import { emptyQuote, type QuoteQuery } from './quote';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'anuncios' | 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
+type Tab = 'compras' | 'calculadora' | 'anuncios' | 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
@@ -32,6 +34,16 @@ export default function Dashboard({ email }: { email: string }) {
   const [unread, setUnread] = useState(0);
   const [adsCount, setAdsCount] = useState(0);
   const [offerPrefill, setOfferPrefill] = useState<{ ig_user: string; details: string } | null>(null);
+  const [calcSeed, setCalcSeed] = useState<CalcSeed | null>(null);
+  const [tradePrefill, setTradePrefill] = useState<TradePrefill | null>(null);
+  const openCalc = (s: CalcSeed) => {
+    setCalcSeed(s);
+    setTab('calculadora');
+  };
+  const newTradeFromOffer = (p: TradePrefill) => {
+    setTradePrefill(p);
+    setTab('compras');
+  };
   const [chatTarget, setChatTarget] = useState<string | null>(null);
   const openChat = (igsid: string) => {
     setChatTarget(igsid);
@@ -88,7 +100,7 @@ export default function Dashboard({ email }: { email: string }) {
       .limit(2000);
     const [h, tr, mp] = await Promise.all([
       sb.from('market_history').select('*').order('captured_at').limit(5000),
-      sb.from('trades').select('ext_id, trade_date, product, category, model, channel, kind, buy_price, sell_price').limit(5000),
+      sb.from('trades').select('*').limit(5000),
       sb.from('monthly_prices').select('*').order('month').limit(5000),
     ]);
     setMonthly(mp.error ? [] : ((mp.data ?? []) as MonthlyPrice[]));
@@ -122,6 +134,8 @@ export default function Dashboard({ email }: { email: string }) {
     { id: 'precios', label: 'Precios de mercado', count: prices.length },
     { id: 'evolucion', label: 'Evolución', count: new Set(history.map((x) => x.captured_at)).size },
     { id: 'avisos', label: 'Avisos', count: listings.length },
+    { id: 'compras', label: 'Compras y ventas', count: trades.filter((t) => t.kind === 'En stock').length },
+    { id: 'calculadora', label: 'Calculadora', count: 0 },
     { id: 'stats', label: 'Stats negocio', count: trades.filter((t) => t.kind === 'Venta').length },
     { id: 'anuncios', label: 'Anuncios', count: adsCount },
   ];
@@ -161,7 +175,7 @@ export default function Dashboard({ email }: { email: string }) {
                 tab === t.id ? 'bg-[#00D563] text-white' : 'bg-white text-gray-700 border'
               }`}
             >
-              {t.label} <span className="opacity-70">({t.count})</span>
+              {t.label}{t.id !== 'calculadora' && <span className="opacity-70"> ({t.count})</span>}
             </button>
           ))}
         </div>
@@ -173,8 +187,10 @@ export default function Dashboard({ email }: { email: string }) {
         {settings && tab === 'evolucion' && <EvolutionTab history={history} trades={trades} monthly={monthly} />}
         {settings && tab === 'avisos' && <ListingsTab listings={listings} days={settings.max_listing_age_days} />}
         {settings && tab === 'cotizar' && <QuoteTab listings={listings} settings={settings} query={quote} onQuery={setQuote} />}
-        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} onOpenChat={openChat} />}
+        {settings && tab === 'ofertas' && <OffersTab offers={offers} prices={prices} settings={settings} onChange={load} onQuote={openQuote} prefill={offerPrefill} onPrefillUsed={() => setOfferPrefill(null)} onOpenChat={openChat} onCalc={openCalc} onBought={newTradeFromOffer} />}
         {tab === 'stats' && <StatsTab trades={trades} />}
+        {tab === 'compras' && <TradesTab trades={trades} prices={prices} onChange={load} onCalc={openCalc} prefill={tradePrefill} onPrefillUsed={() => setTradePrefill(null)} />}
+        {settings && tab === 'calculadora' && <CalcTab prices={prices} trades={trades} settings={settings} seed={calcSeed} onSeedUsed={() => setCalcSeed(null)} />}
         {tab === 'anuncios' && <AdsTab onCountChange={setAdsCount} />}
         {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} onOffersChange={load} onOpenOffers={() => setTab('ofertas')} openIgsid={chatTarget} />}
       </main>

@@ -77,6 +77,11 @@ export interface Trade {
   kind: string | null;
   buy_price: number | null;
   sell_price: number | null;
+  battery?: number | null;
+  buy_date?: string | null;
+  storage_gb?: number | null;
+  extra_cost?: number | null;
+  notes?: string | null;
 }
 
 export interface MonthlyPrice {
