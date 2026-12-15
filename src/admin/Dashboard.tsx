@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogOut, RefreshCw, Upload } from 'lucide-react';
+import {
+  BarChart3, Calculator, Boxes, Inbox, LineChart, List, LogOut, Megaphone, MessageCircle, RefreshCw, Search, Tags, Upload,
+  type LucideIcon,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { HistoryPoint, Listing, MarketPrice, MonthlyPrice, Offer, Settings, Trade } from './types';
 import PricesTab from './PricesTab';
@@ -127,58 +130,97 @@ export default function Dashboard({ email }: { email: string }) {
       .then(({ count }) => setAdsCount(count ?? 0));
   }, [load, loadUnread]);
 
-  const tabs: { id: Tab; label: string; count: number }[] = [
-    { id: 'dms', label: 'DMs', count: unread },
-    { id: 'ofertas', label: 'Ofertas Instagram', count: offers.filter((o) => o.status === 'nueva').length },
-    { id: 'cotizar', label: 'Cotizar', count: listings.length },
-    { id: 'precios', label: 'Precios de mercado', count: prices.length },
-    { id: 'evolucion', label: 'Evolución', count: new Set(history.map((x) => x.captured_at)).size },
-    { id: 'avisos', label: 'Avisos', count: listings.length },
-    { id: 'compras', label: 'Compras y ventas', count: trades.filter((t) => t.kind === 'En stock').length },
-    { id: 'calculadora', label: 'Calculadora', count: 0 },
-    { id: 'stats', label: 'Stats negocio', count: trades.filter((t) => t.kind === 'Venta').length },
-    { id: 'anuncios', label: 'Anuncios', count: adsCount },
+  const stockCount = trades.filter((t) => t.kind === 'En stock').length;
+  const newOffers = offers.filter((o) => o.status === 'nueva').length;
+  // Menú agrupado. El número solo aparece donde hay algo pendiente.
+  const groups: { title: string; tabs: { id: Tab; label: string; icon: LucideIcon; badge?: number }[] }[] = [
+    {
+      title: 'Mi negocio',
+      tabs: [
+        { id: 'compras', label: 'Compras y ventas', icon: Boxes, badge: stockCount },
+        { id: 'calculadora', label: 'Calculadora', icon: Calculator },
+        { id: 'stats', label: 'Resultados', icon: BarChart3 },
+      ],
+    },
+    {
+      title: 'Conseguir equipos',
+      tabs: [
+        { id: 'dms', label: 'DMs', icon: MessageCircle, badge: unread },
+        { id: 'ofertas', label: 'Ofertas', icon: Inbox, badge: newOffers },
+        { id: 'cotizar', label: 'Cotizar', icon: Search },
+        { id: 'anuncios', label: 'Anuncios', icon: Megaphone },
+      ],
+    },
+    {
+      title: 'Mercado',
+      tabs: [
+        { id: 'precios', label: 'Precios', icon: Tags },
+        { id: 'evolucion', label: 'Evolución', icon: LineChart },
+        { id: 'avisos', label: 'Avisos', icon: List },
+      ],
+    },
   ];
+  const current = groups.flatMap((g) => g.tabs).find((t) => t.id === tab);
+  void adsCount;
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-[#1f1f1d] text-white">
+      <header className="bg-white border-b sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img src="/logo-header.png" alt="Dropped" className="h-10" />
-            <span className="font-semibold">Panel</span>
+            <img src="/logo-light.png" alt="Dropped" className="h-10" />
+            <span className="hidden sm:inline text-sm font-medium text-gray-400 border-l pl-3">Panel</span>
           </div>
-          <div className="flex items-center gap-4 text-sm">
-            <span className="hidden sm:inline text-gray-300">{email}</span>
-            <label className={`cursor-pointer inline-flex items-center gap-1 hover:text-[#00D563] ${importing ? 'opacity-50' : ''}`} title="Subir planilla Excel">
-              <Upload className="h-5 w-5" />
+          <div className="flex items-center gap-1 text-sm text-gray-600">
+            <span className="hidden md:inline text-gray-400 mr-2">{email}</span>
+            <label className={`cursor-pointer inline-flex items-center gap-1.5 rounded-lg px-3 py-2 hover:bg-gray-100 ${importing ? 'opacity-50' : ''}`} title="Subir planilla Excel">
+              <Upload className="h-4 w-4" />
               <span className="hidden sm:inline">{importing ? 'Importando…' : 'Importar Excel'}</span>
               <input type="file" accept=".xlsx" className="hidden" disabled={importing} onChange={onImport} />
             </label>
-            <button onClick={load} className="hover:text-[#00D563]" title="Actualizar">
-              <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
+            <button onClick={load} className="rounded-lg p-2 hover:bg-gray-100" title="Actualizar">
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button onClick={() => supabase.auth.signOut()} className="hover:text-[#00D563]" title="Salir">
-              <LogOut className="h-5 w-5" />
+            <button onClick={() => supabase.auth.signOut()} className="rounded-lg p-2 hover:bg-gray-100" title="Salir">
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-6">
-        <div className="flex gap-2 mb-6 overflow-x-auto">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`px-4 py-2 rounded-full font-medium whitespace-nowrap ${
-                tab === t.id ? 'bg-[#00D563] text-white' : 'bg-white text-gray-700 border'
-              }`}
-            >
-              {t.label}{t.id !== 'calculadora' && <span className="opacity-70"> ({t.count})</span>}
-            </button>
+        <nav className="mb-6 bg-white rounded-2xl border p-2 flex flex-wrap gap-1 lg:gap-2">
+          {groups.map((g, gi) => (
+            <div key={g.title} className={`contents lg:flex lg:flex-col lg:gap-1 ${gi > 0 ? 'lg:border-l lg:pl-2' : ''}`}>
+              <div className="hidden lg:block px-3 pt-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{g.title}</div>
+              <div className="contents lg:flex lg:gap-1">
+                {g.tabs.map((t) => {
+                  const Icon = t.icon;
+                  const active = tab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setTab(t.id)}
+                      className={`relative inline-flex items-center gap-1.5 lg:gap-2 rounded-xl px-2.5 lg:px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                        active ? 'bg-[#00D563]/10 text-[#00A84E]' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {t.label}
+                      {!!t.badge && (
+                        <span className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center ${active ? 'bg-[#00D563] text-white' : 'bg-gray-900 text-white'}`}>
+                          {t.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           ))}
-        </div>
+        </nav>
+
+        {current && <h1 className="text-2xl font-bold text-gray-900 mb-4">{current.label}</h1>}
 
         {notice && <div className="mb-4 rounded-xl bg-green-50 text-green-700 p-4">{notice}</div>}
         {error && <div className="mb-4 rounded-xl bg-red-50 text-red-700 p-4">{error}</div>}
