@@ -302,7 +302,7 @@ const COMUNAS = [
   'Pedro Aguirre Cerda', 'Puente Alto', 'Pirque', 'Colina', 'Chicureo', 'Lampa', 'Buin', 'Talagante', 'Padre Hurtado',
   'Peñaflor', 'Calera de Tango', 'Santa María',
 ];
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const COMUNA_RE = COMUNAS.map((c) => [new RegExp(`\\b${fold(c)}\\b`), c] as const);
 
 export function findComuna(text: string): string | null {

@@ -11,6 +11,7 @@ interface Contact {
   last_inbound_at: string | null;
   last_text: string | null;
   unread: number;
+  channel: 'instagram' | 'messenger';
 }
 
 interface Message {
@@ -30,7 +31,12 @@ interface Status {
   last_sync_at: string | null;
   last_webhook_at: string | null;
   last_error: string | null;
+  has_page_token: boolean;
+  page_name: string | null;
+  page_last_sync_at: string | null;
 }
+
+type Filter = 'todos' | 'instagram' | 'messenger';
 
 const DAY = 86_400_000;
 const WEBHOOK_URL = `${SUPABASE_URL}/functions/v1/instagram-webhook`;
@@ -90,6 +96,9 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
   const [setup, setSetup] = useState(false);
   const [token, setToken] = useState('');
   const [secret, setSecret] = useState('');
+  const [pageToken, setPageToken] = useState('');
+  const [pageId, setPageId] = useState('');
+  const [filter, setFilter] = useState<Filter>('todos');
   const bottom = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
@@ -183,6 +192,9 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
 
   const contact = useMemo(() => contacts.find((c) => c.igsid === selected) ?? null, [contacts, selected]);
   const canReply = !!contact?.last_inbound_at && Date.now() - Date.parse(contact.last_inbound_at) < DAY;
+  const isMsgr = contact?.channel === 'messenger';
+  const shown = useMemo(() => (filter === 'todos' ? contacts : contacts.filter((c) => c.channel === filter)), [contacts, filter]);
+  const msgrCount = useMemo(() => contacts.filter((c) => c.channel === 'messenger').length, [contacts]);
   const handle = (c: Contact) => (c.username ? `@${c.username}` : c.name ?? `Usuario ${c.igsid.slice(-4)}`);
 
   const saveConfig = async (e: React.FormEvent) => {
@@ -200,6 +212,30 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
       await loadStatus();
       await loadContacts();
       onUnreadChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const { error } = await supabase.rpc('ig_page_set', { p_token: pageToken || null, p_page_id: pageId || null });
+      if (error) throw new Error(error.message);
+      const r = await callApi({ action: 'connect_page' });
+      if (r?.webhook && r.webhook !== 'ok') setError(`Messenger conectado, pero el aviso automático falló: ${r.webhook}`);
+      setPageToken('');
+      setPageId('');
+      setSetup(false);
+      setFilter('messenger');
+      await loadStatus();
+      await loadContacts();
+      onUnreadChange();
+      if (r?.ofertas > 0) onOffersChange?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -263,6 +299,29 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
             )}
           </div>
         </form>
+        {connected && (
+          <form onSubmit={savePage} className="space-y-3 border-t pt-4">
+            <h3 className="font-semibold">Messenger (página de Facebook)</h3>
+            <p className="text-sm text-gray-600">
+              {status.page_name
+                ? <>Conectada: <b>{status.page_name}</b>. Pega un token nuevo solo si quieres cambiarlo.</>
+                : 'En tu app de Meta: caso de uso de Messenger > Configuración de la API > Generar tokens de acceso. Pega aquí el token de la página y su ID.'}
+            </p>
+            <input
+              type="password" autoComplete="off" className={input}
+              placeholder={status.has_page_token ? 'Token de la página (ya guardado)' : 'Token de acceso de la página (EAA…)'}
+              value={pageToken} onChange={(e) => setPageToken(e.target.value)} required={!status.has_page_token}
+            />
+            <input
+              inputMode="numeric" autoComplete="off" className={input}
+              placeholder="ID de la página (opcional)"
+              value={pageId} onChange={(e) => setPageId(e.target.value.replace(/\D/g, ''))}
+            />
+            <button disabled={busy} className="bg-[#2F6BDB] text-white font-medium px-4 py-2 rounded-xl disabled:opacity-50">
+              {busy ? 'Conectando…' : status.page_name ? 'Guardar y sincronizar' : 'Conectar Messenger'}
+            </button>
+          </form>
+        )}
         {error && <div className="rounded-xl bg-red-50 text-red-700 p-3 text-sm">{error}</div>}
       </div>
     );
@@ -272,6 +331,9 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
         <span>Conectado como <b className="text-gray-800">@{status.ig_username}</b></span>
+        {status.page_name
+          ? <span>· Messenger: <b className="text-gray-800">{status.page_name}</b></span>
+          : <button onClick={() => setSetup(true)} className="text-[#2F6BDB] hover:underline">· Conectar Messenger</button>}
         {status.last_sync_at && <span>· sincronizado {when(status.last_sync_at)}</span>}
         <span>· {status.last_webhook_at ? `último aviso en vivo ${when(status.last_webhook_at)}` : 'aún no llegan avisos en vivo'}</span>
         <button onClick={() => sync()} disabled={busy} className="inline-flex items-center gap-1 text-gray-700 hover:text-[#00D563] disabled:opacity-50">
@@ -291,14 +353,29 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
 
       <div className="bg-white rounded-2xl shadow-sm grid md:grid-cols-[300px_1fr] h-[70vh] overflow-hidden">
         <ul className={`border-r overflow-y-auto ${selected ? 'hidden md:block' : ''}`}>
-          {contacts.map((c) => (
+          {(status.page_name || msgrCount > 0) && (
+            <li className="flex gap-1 p-2 border-b sticky top-0 bg-white z-10">
+              {(['todos', 'instagram', 'messenger'] as Filter[]).map((f) => (
+                <button
+                  key={f} onClick={() => setFilter(f)}
+                  className={`flex-1 rounded-lg px-2 py-1 text-xs capitalize ${filter === f ? 'bg-[#1f1f1d] text-white' : 'bg-gray-100 text-gray-600'}`}
+                >
+                  {f}
+                </button>
+              ))}
+            </li>
+          )}
+          {shown.map((c) => (
             <li key={c.igsid}>
               <button
                 onClick={() => setSelected(c.igsid)}
                 className={`w-full text-left px-4 py-3 border-b hover:bg-gray-50 ${selected === c.igsid ? 'bg-green-50' : ''}`}
               >
                 <div className="flex justify-between gap-2">
-                  <span className={`truncate ${c.unread ? 'font-semibold' : ''}`}>{handle(c)}</span>
+                  <span className={`truncate ${c.unread ? 'font-semibold' : ''}`}>
+                    {c.channel === 'messenger' && <span className="mr-1 rounded bg-blue-50 px-1 text-[10px] font-medium text-[#2F6BDB]">Messenger</span>}
+                    {handle(c)}
+                  </span>
                   <span className="text-xs text-gray-400 whitespace-nowrap">{when(c.last_message_at)}</span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -308,7 +385,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
               </button>
             </li>
           ))}
-          {contacts.length === 0 && <li className="p-6 text-center text-gray-500 text-sm">Todavía no hay mensajes.</li>}
+          {shown.length === 0 && <li className="p-6 text-center text-gray-500 text-sm">Todavía no hay mensajes.</li>}
         </ul>
 
         <div className={`flex flex-col min-h-0 ${selected ? '' : 'hidden md:flex'}`}>
@@ -318,7 +395,8 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
                 <div className="flex items-center gap-2 min-w-0">
                   <button onClick={() => setSelected(null)} className="md:hidden text-gray-500">←</button>
                   <span className="font-semibold truncate">{handle(contact)}</span>
-                  {contact.username && (
+                  {isMsgr && <span className="rounded bg-blue-50 px-1.5 text-xs text-[#2F6BDB]">Messenger</span>}
+                  {!isMsgr && contact.username && (
                     <a href={`https://ig.me/m/${contact.username}`} target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-[#00D563]" title="Abrir en Instagram">
                       <ExternalLink className="h-4 w-4" />
                     </a>
@@ -326,7 +404,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
                 </div>
                 <button
                   onClick={() => onNewOffer({
-                    ig_user: contact.username ?? '',
+                    ig_user: isMsgr ? '' : contact.username ?? '',
                     details: messages.filter((m) => m.direction === 'in' && m.text).slice(-3).map((m) => m.text).join(' / ').slice(0, 300),
                   })}
                   className="inline-flex items-center gap-1 text-sm bg-[#1f1f1d] text-white px-3 py-1.5 rounded-xl"
@@ -352,7 +430,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
                 {messages.map((m) => (
                   <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${m.direction === 'out' ? 'bg-[#00D563] text-white' : 'bg-white border'}`}>
-                      <div className="whitespace-pre-wrap break-words">{m.text ?? (m.attachments ? '📎 Adjunto (ver en Instagram)' : '')}</div>
+                      <div className="whitespace-pre-wrap break-words">{m.text ?? (m.attachments ? `📎 Adjunto (ver en ${isMsgr ? 'Messenger' : 'Instagram'})` : '')}</div>
                       <div className={`text-[10px] mt-1 ${m.direction === 'out' ? 'text-green-100' : 'text-gray-400'}`}>
                         {new Date(m.sent_at).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       </div>
@@ -370,8 +448,8 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
                 </form>
               ) : (
                 <div className="p-3 border-t text-sm text-gray-500">
-                  Pasaron más de 24 horas desde su último mensaje, así que Instagram solo deja responder desde la app.{' '}
-                  {contact.username && (
+                  Pasaron más de 24 horas desde su último mensaje, así que {isMsgr ? 'Messenger' : 'Instagram'} solo deja responder desde la app.{' '}
+                  {!isMsgr && contact.username && (
                     <a href={`https://ig.me/m/${contact.username}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Abrir chat</a>
                   )}
                 </div>

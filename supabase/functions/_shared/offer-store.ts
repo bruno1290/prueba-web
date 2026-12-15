@@ -11,14 +11,16 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
   const [{ data: msgs, error }, { data: contact }] = await Promise.all([
     sb.from('ig_messages').select('mid,direction,text,sent_at').eq('igsid', igsid)
       .gte('sent_at', since).not('text', 'is', null).order('sent_at'),
-    sb.from('ig_contacts').select('username').eq('igsid', igsid).maybeSingle(),
+    sb.from('ig_contacts').select('username,name,channel').eq('igsid', igsid).maybeSingle(),
   ]);
   if (error) throw new Error(error.message);
   const all = (msgs ?? []) as ChatMsg[];
   const found = detectOffers(all.filter((m) => m.direction === 'in'));
   if (!found.length) return 0;
   const timeOf = new Map(all.map((m) => [m.mid, m.sent_at]));
-  const username = contact?.username ?? null;
+  const msgr = contact?.channel === 'messenger';
+  // En Messenger no hay @usuario: se guarda el nombre en las notas y el chat por su ID.
+  const username = msgr ? null : contact?.username ?? null;
   let created = 0;
 
   for (const [i, d] of found.entries()) {
@@ -68,7 +70,7 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
     if (seen) continue;
     const { data: ins, error: insErr } = await sb.from('offers').insert({
       received_at: d.received_at,
-      source: 'DM',
+      source: msgr ? 'Messenger' : 'DM',
       ig_user: username,
       ig_igsid: igsid,
       ig_mid: d.key_mid,
@@ -78,7 +80,7 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       details: d.details,
       asking_price: d.asking_price,
       status: 'nueva',
-      notes: NOTE,
+      notes: msgr ? `Detectada automáticamente desde Messenger${contact?.name ? ` (${contact.name})` : ''}` : NOTE,
     }).select('id').maybeSingle();
     if (insErr && !/duplicate/i.test(insErr.message)) throw new Error(insErr.message);
     await sb.from('ig_offer_seen').upsert({ mid: d.key_mid });

@@ -105,7 +105,7 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
         <form onSubmit={save} className="bg-white rounded-2xl shadow-sm p-4 grid grid-cols-2 md:grid-cols-4 gap-3">
           <input type="date" value={form.received_at} onChange={set('received_at')} className={input} />
           <select value={form.source} onChange={set('source')} className={input}>
-            <option>DM</option><option>Formulario</option><option>WhatsApp</option><option>Web</option>
+            <option>DM</option><option>Messenger</option><option>Formulario</option><option>WhatsApp</option><option>Web</option>
           </select>
           <input placeholder="Usuario IG" value={form.ig_user} onChange={set('ig_user')} className={input} />
           <input placeholder="Teléfono / contacto" value={form.contact} onChange={set('contact')} className={input} />
