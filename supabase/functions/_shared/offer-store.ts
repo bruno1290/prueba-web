@@ -1,6 +1,6 @@
 // Guarda en Ofertas lo que detectOffers encuentra en los DMs de un cliente.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { detectOffers } from './offer.ts';
+import { analyzeDeal, detectOffers, type ChatMsg } from './offer.ts';
 
 const WINDOW_DAYS = 45; // solo conversaciones recientes (igual que la ventana de precios)
 const NOTE = 'Detectada automáticamente desde el chat de Instagram';
@@ -9,17 +9,19 @@ const NOTE = 'Detectada automáticamente desde el chat de Instagram';
 export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise<number> {
   const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
   const [{ data: msgs, error }, { data: contact }] = await Promise.all([
-    sb.from('ig_messages').select('mid,text,sent_at').eq('igsid', igsid).eq('direction', 'in')
+    sb.from('ig_messages').select('mid,direction,text,sent_at').eq('igsid', igsid)
       .gte('sent_at', since).not('text', 'is', null).order('sent_at'),
     sb.from('ig_contacts').select('username').eq('igsid', igsid).maybeSingle(),
   ]);
   if (error) throw new Error(error.message);
-  const found = detectOffers(msgs ?? []);
+  const all = (msgs ?? []) as ChatMsg[];
+  const found = detectOffers(all.filter((m) => m.direction === 'in'));
   if (!found.length) return 0;
+  const timeOf = new Map(all.map((m) => [m.mid, m.sent_at]));
   const username = contact?.username ?? null;
   let created = 0;
 
-  for (const d of found) {
+  for (const [i, d] of found.entries()) {
     const fill = (o: Record<string, unknown>) => {
       const patch: Record<string, unknown> = {};
       if (!o.ig_igsid) patch.ig_igsid = igsid;
@@ -57,13 +59,14 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       const patch = fill(existing);
       if (Object.keys(patch).length) await sb.from('offers').update(patch).eq('id', existing.id);
       await sb.from('ig_offer_seen').upsert({ mid: d.key_mid });
+      await followDeal(sb, existing.id, dealMsgs(all, timeOf, found, i));
       continue;
     }
 
     // 4) Nueva, salvo que Bruno ya la haya borrado antes.
     const { data: seen } = await sb.from('ig_offer_seen').select('mid').eq('mid', d.key_mid).maybeSingle();
     if (seen) continue;
-    const { error: insErr } = await sb.from('offers').insert({
+    const { data: ins, error: insErr } = await sb.from('offers').insert({
       received_at: d.received_at,
       source: 'DM',
       ig_user: username,
@@ -76,10 +79,11 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       asking_price: d.asking_price,
       status: 'nueva',
       notes: NOTE,
-    });
+    }).select('id').maybeSingle();
     if (insErr && !/duplicate/i.test(insErr.message)) throw new Error(insErr.message);
     await sb.from('ig_offer_seen').upsert({ mid: d.key_mid });
     if (!insErr) created++;
+    if (ins?.id) await followDeal(sb, ins.id, dealMsgs(all, timeOf, found, i));
   }
   return created;
 }
@@ -91,4 +95,40 @@ export async function offersFromAllChats(sb: SupabaseClient): Promise<number> {
   let total = 0;
   for (const c of data ?? []) total += await offersFromChat(sb, c.igsid).catch(() => 0);
   return total;
+}
+
+/** Mensajes (de ambos lados) que corresponden a la oferta i: desde que se nombró el equipo hasta el siguiente equipo. */
+function dealMsgs(all: ChatMsg[], timeOf: Map<string, string>, found: { key_mid: string }[], i: number): ChatMsg[] {
+  const from = timeOf.get(found[i].key_mid) ?? '';
+  const to = found[i + 1] ? timeOf.get(found[i + 1].key_mid) ?? '9999' : '9999';
+  return all.filter((m) => m.sent_at >= from && m.sent_at < to);
+}
+
+/**
+ * Sigue el trato de una oferta: precio que ofreció Dropped, si el cliente aceptó y si ya se pagó.
+ * Nunca toca ofertas descartadas, y no pisa una compra que Bruno ya cargó.
+ */
+async function followDeal(sb: SupabaseClient, offerId: string, msgs: ChatMsg[]) {
+  const { data: o } = await sb.from('offers')
+    .select('id,status,our_price,accepted_at,comuna,pickup_note,trade_id').eq('id', offerId).maybeSingle();
+  if (!o || o.status === 'descartada') return;
+  const deal = analyzeDeal(msgs);
+  const patch: Record<string, unknown> = {};
+  if (deal.our_price && deal.our_price !== Number(o.our_price)) {
+    patch.our_price = deal.our_price;
+    patch.price_at = deal.price_at;
+  }
+  const acc = deal.accepted_at ? new Date(deal.accepted_at).toISOString() : null;
+  if (acc !== (o.accepted_at ? new Date(o.accepted_at).toISOString() : null)) patch.accepted_at = acc;
+  if (deal.comuna && !o.comuna) patch.comuna = deal.comuna;
+  if (deal.pickup_note && deal.pickup_note !== o.pickup_note) patch.pickup_note = deal.pickup_note;
+  if (deal.our_price && o.status === 'nueva') patch.status = 'negociando';
+  if (o.status === 'comprada') delete patch.accepted_at; // ya cerrada: no se mueve
+  if (Object.keys(patch).length) await sb.from('offers').update(patch).eq('id', o.id);
+
+  // Pagado (datos bancarios del cliente o aviso de transferencia) y sin compra cargada: se carga sola.
+  if (deal.bought_at && !o.trade_id) {
+    const { error } = await sb.rpc('offer_to_trade', { p_offer: o.id, p_date: deal.bought_at.slice(0, 10), p_auto: true });
+    if (error) throw new Error(error.message);
+  }
 }

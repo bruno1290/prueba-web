@@ -49,6 +49,12 @@ export interface Offer {
   notes: string | null;
   ref_code?: string | null;
   ig_igsid?: string | null;
+  our_price?: number | null;
+  price_at?: string | null;
+  accepted_at?: string | null;
+  pickup_note?: string | null;
+  bought_at?: string | null;
+  trade_id?: number | null;
 }
 
 export interface Settings {
