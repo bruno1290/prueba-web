@@ -55,6 +55,10 @@ export interface Offer {
   pickup_note?: string | null;
   bought_at?: string | null;
   trade_id?: number | null;
+  has_box?: boolean | null;
+  suggested_price?: number | null;
+  suggested_pass?: boolean;
+  auto_step?: string | null;
 }
 
 export interface Settings {

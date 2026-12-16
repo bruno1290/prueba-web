@@ -8,6 +8,7 @@ import QuoteForm from './components/QuoteForm';
 import About from './components/About';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
+import { DataDeletionPage, PrivacyPage } from './components/LegalPage';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
@@ -19,6 +20,9 @@ function App() {
       </Suspense>
     );
   }
+
+  if (window.location.pathname.startsWith('/privacidad')) return <PrivacyPage />;
+  if (window.location.pathname.startsWith('/eliminar-datos')) return <DataDeletionPage />;
 
   return (
     <div className="min-h-screen bg-white font-sans text-ink antialiased">

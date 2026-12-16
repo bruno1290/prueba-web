@@ -35,6 +35,7 @@ export interface IgConfig {
   page_id: string | null;
   page_token: string | null;
   page_name: string | null;
+  cron_key?: string | null;
 }
 
 export async function getConfig(sb: SupabaseClient): Promise<IgConfig> {
@@ -102,4 +103,40 @@ export async function storeMessage(sb: SupabaseClient, m: StoreArgs): Promise<bo
     await sb.from('ig_contacts').update({ channel: 'messenger' }).eq('igsid', m.igsid).neq('channel', 'messenger');
   }
   return data === true;
+}
+
+/**
+ * Manda un DM (Instagram o Messenger según el contacto) y lo guarda en el chat.
+ * Meta solo deja escribir dentro de 24 horas desde el último mensaje del cliente.
+ */
+export async function sendText(sb: SupabaseClient, cfg: IgConfig, igsid: string, text: string): Promise<string> {
+  if (!igsid || !text.trim()) throw new Error('Falta el destinatario o el texto.');
+  if (new TextEncoder().encode(text).length > 1000) throw new Error('El mensaje es muy largo (máx. 1000 caracteres).');
+  const { data: c } = await sb.from('ig_contacts').select('last_inbound_at,channel').eq('igsid', igsid).maybeSingle();
+  const isMsgr = c?.channel === 'messenger';
+  if (!c?.last_inbound_at || Date.now() - Date.parse(c.last_inbound_at) > 86_400_000) {
+    throw new Error(`Pasaron más de 24 horas desde su último mensaje: ${isMsgr ? 'Messenger' : 'Instagram'} solo deja responder desde la app.`);
+  }
+  let r: any;
+  if (isMsgr) {
+    if (!cfg.page_token || !cfg.page_id) throw new Error('Primero conecta la página de Facebook.');
+    r = await graph(`/${cfg.page_id}/messages`, cfg.page_token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: { id: igsid }, messaging_type: 'RESPONSE', message: { text } }),
+    });
+  } else {
+    if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
+    const token = await freshToken(sb, cfg);
+    r = await graph(`/${cfg.ig_user_id}/messages`, token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: { id: igsid }, message: { text } }),
+    });
+  }
+  const mid = r.message_id ?? crypto.randomUUID();
+  await storeMessage(sb, {
+    igsid, direction: 'out', mid, text, sentAt: new Date().toISOString(), channel: isMsgr ? 'messenger' : 'instagram',
+  });
+  return mid;
 }

@@ -33,9 +33,10 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       if (o.battery == null && d.battery) patch.battery = d.battery;
       if (!o.details && d.details) patch.details = d.details;
       if (o.asking_price == null && d.asking_price) patch.asking_price = d.asking_price;
+      if (o.has_box == null && d.has_box != null) patch.has_box = d.has_box;
       return patch;
     };
-    const cols = 'id,ig_igsid,ig_mid,ig_user,storage_gb,battery,details,asking_price';
+    const cols = 'id,ig_igsid,ig_mid,ig_user,storage_gb,battery,details,asking_price,has_box';
 
     // 1) Ya existe (misma conversación, mismo mensaje) o viene de una cotización web con código.
     let { data: existing } = await sb.from('offers').select(cols).eq('ig_mid', d.key_mid).maybeSingle();
@@ -79,6 +80,7 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       battery: d.battery,
       details: d.details,
       asking_price: d.asking_price,
+      has_box: d.has_box,
       status: 'nueva',
       notes: msgr ? `Detectada automáticamente desde Messenger${contact?.name ? ` (${contact.name})` : ''}` : NOTE,
     }).select('id').maybeSingle();
@@ -90,9 +92,9 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
   return created;
 }
 
-/** Revisa todos los chats con mensajes recibidos en la ventana. */
-export async function offersFromAllChats(sb: SupabaseClient): Promise<number> {
-  const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
+/** Revisa todos los chats con mensajes recibidos en la ventana (o en los últimos `days` días). */
+export async function offersFromAllChats(sb: SupabaseClient, days = WINDOW_DAYS): Promise<number> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const { data } = await sb.from('ig_contacts').select('igsid').gte('last_inbound_at', since);
   let total = 0;
   for (const c of data ?? []) total += await offersFromChat(sb, c.igsid).catch(() => 0);

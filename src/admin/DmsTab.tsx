@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, PlusCircle, RefreshCw, Send, Settings2, Tag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { callApi } from './igApi';
 import { SUPABASE_URL } from '../lib/supabaseConfig';
 
 interface Contact {
@@ -50,17 +51,6 @@ const when = (iso: string | null) => {
     ? d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
 };
-
-async function callApi(body: Record<string, unknown>) {
-  const { data, error } = await supabase.functions.invoke('instagram-api', { body });
-  if (error) {
-    // El mensaje real viene en el cuerpo de la respuesta.
-    const ctx = (error as { context?: Response }).context;
-    const j = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error(j?.error ?? error.message);
-  }
-  return data;
-}
 
 interface ChatOffer {
   id: string;

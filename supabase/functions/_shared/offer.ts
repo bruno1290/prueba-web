@@ -15,6 +15,7 @@ export interface Detected {
   battery: number | null;
   details: string | null;
   asking_price: number | null;
+  has_box: boolean | null; // dijo si tiene (true) o no (false) la caja
   ref_code: string | null;
   source_text: string; // mensajes usados, para la nota
 }
@@ -42,7 +43,7 @@ function iphone(num: string, e: string | undefined, v: string | undefined): stri
   if (n === 'xs') return 'iPhone XS' + (v && /max/i.test(v) ? ' Max' : '');
   const k = Number(n);
   if (!(k >= 7 && k <= 17)) return null;
-  if (e && k === 16) return 'iPhone 16e';
+  if (e && (k === 16 || k === 17)) return `iPhone ${k}e`;
   return `iPhone ${k}${variant(v)}`;
 }
 
@@ -50,7 +51,8 @@ const VAR = '(pro\\s*max|promax|pro|plus|mini|max)';
 const RE_PREFIX = new RegExp(`\\bi\\s?-?phone\\s*(1[0-7]|[7-9]|xr|xs|x|se)\\b(?:\\s*(e)\\b)?\\s*${VAR}?\\b`, 'i');
 const RE_PREFIX_GLUED = new RegExp(`\\bi\\s?-?phone\\s*(1[0-7])(e)?${VAR}?\\b`, 'i');
 const RE_VARIANT = new RegExp(`\\b(1[1-7])\\s*${VAR}\\b`, 'i');
-const RE_16E = /\b(16)(e)\b/i;
+const RE_16E = /\b(1[67])(e)\b/i;
+const RE_AIR = /\bi\s?-?phone\s*(?:17\s*)?air\b/i;
 const RE_ARTICLE = /\b(?:el|un|mi|modelo:?)\s+(1[1-7])\b(?!\s*(?:%|gb|g\b|gigas|mb|tb|de\s+bater))/i;
 const RE_X = /\b(xr|xs\s*max|xs)\b/i;
 const RE_IPAD = /\bipad\s*(air|pro|mini)?\b/i;
@@ -58,12 +60,13 @@ const RE_MAC = /\bmac\s?book\s*(air|pro)?\b/i;
 
 /** Busca el modelo dentro de un texto. */
 export function findModel(text: string): string | null {
+  if (RE_AIR.test(text)) return 'iPhone Air';
   let m = text.match(RE_PREFIX) ?? text.match(RE_PREFIX_GLUED);
   if (m) return iphone(m[1], m[2], m[3]);
   m = text.match(RE_VARIANT);
   if (m) return iphone(m[1], undefined, m[2]);
   m = text.match(RE_16E);
-  if (m) return 'iPhone 16e';
+  if (m) return `iPhone ${m[1]}e`;
   m = text.match(RE_ARTICLE);
   if (m) return iphone(m[1], undefined, undefined);
   m = text.match(RE_X);
@@ -74,6 +77,13 @@ export function findModel(text: string): string | null {
   if (m) return 'MacBook' + (m[1] ? ' ' + m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() : '');
   // Una línea que es solo el número del modelo ("14", "iPhone" en el mensaje anterior).
   if (/^\s*(1[1-7])\s*$/.test(text)) return iphone(text.trim(), undefined, undefined);
+  return null;
+}
+
+/** Si el cliente dice que tiene la caja (true), que no (false) o no lo menciona (null). */
+export function findBox(text: string): boolean | null {
+  if (/\b(sin|no\s+(?:tiene|tengo|trae|viene\s+con|incluye|cuento\s+con)(?:\s+(?:la|su))?)\s+caja\b|\bno\s+tengo\s+(?:la\s+)?caja|\bcaja\s*[:\-]?\s*no\b|\bperd[ií]\s+la\s+caja/i.test(text)) return false;
+  if (/\b(con|tiene|tengo|trae|incluye|viene\s+con|y)\s+(?:su\s+|la\s+)?caja\b|\bcaja\s+original\b|\bcaja\s*[:\-]?\s*s[ií]\b/i.test(text)) return true;
   return null;
 }
 
@@ -178,7 +188,7 @@ export function detectOffers(msgs: InMsg[]): Detected[] {
   const sorted = [...msgs].filter((m) => m.text && m.text.trim()).sort((a, b) => a.sent_at.localeCompare(b.sent_at));
   const out: Detected[] = [];
   let cur: (Detected & { details_list: string[]; last: number }) | null = null;
-  let pending: { storage: number | null; battery: number | null; details: string[]; texts: string[]; last: number } | null =
+  let pending: { storage: number | null; battery: number | null; box: boolean | null; details: string[]; texts: string[]; last: number } | null =
     null;
 
   const flush = () => {
@@ -204,6 +214,7 @@ export function detectOffers(msgs: InMsg[]): Detected[] {
     const battery = skip ? null : findBattery(text);
     const price = skip ? null : findPrice(text);
     const details = skip ? [] : findDetails(text);
+    const box = skip ? null : findBox(text);
     const ref = text.match(/cotizaci[oó]n\s+([A-Z0-9]{4,12})\b/)?.[1] ?? null;
 
     if (model && (!cur || cur.model !== model)) {
@@ -217,6 +228,7 @@ export function detectOffers(msgs: InMsg[]): Detected[] {
         battery: null,
         details: null,
         asking_price: null,
+        has_box: null,
         ref_code: null,
         source_text: '',
         details_list: [],
@@ -226,6 +238,7 @@ export function detectOffers(msgs: InMsg[]): Detected[] {
       if (pending) {
         cur.storage_gb = pending.storage;
         cur.battery = pending.battery;
+        cur.has_box = pending.box;
         cur.details_list.push(...pending.details);
         cur.source_text = pending.texts.join('\n');
         pending = null;
@@ -236,14 +249,16 @@ export function detectOffers(msgs: InMsg[]): Detected[] {
       if (storage && !cur.storage_gb) cur.storage_gb = storage;
       if (battery && !cur.battery) cur.battery = battery;
       if (price) cur.asking_price = price;
+      if (box != null && cur.has_box == null) cur.has_box = box;
       if (ref && !cur.ref_code) cur.ref_code = ref;
-      if (!skip && (model || storage || battery || price || details.length)) {
+      if (!skip && (model || storage || battery || price || details.length || box != null)) {
         cur.details_list.push(...details);
         cur.source_text = (cur.source_text ? cur.source_text + '\n' : '') + text;
         cur.last = t;
       }
-    } else if (!skip && (storage || battery || details.length)) {
-      pending ??= { storage: null, battery: null, details: [], texts: [], last: t };
+    } else if (!skip && (storage || battery || details.length || box != null)) {
+      pending ??= { storage: null, battery: null, box: null, details: [], texts: [], last: t };
+      if (box != null && pending.box == null) pending.box = box;
       if (storage && !pending.storage) pending.storage = storage;
       if (battery && !pending.battery) pending.battery = battery;
       pending.details.push(...details);

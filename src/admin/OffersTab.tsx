@@ -6,6 +6,7 @@ import type { QuoteQuery } from './quote';
 import { clp } from './format';
 import { findPrice, maxBuyPrice, verdict } from './pricing';
 import PickupList from './PickupList';
+import { callApi } from './igApi';
 
 const STATUSES: OfferStatus[] = ['nueva', 'negociando', 'comprada', 'descartada'];
 const empty = {
@@ -77,6 +78,25 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
     setEditId(o.id);
     setOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const [sending, setSending] = useState<string | null>(null);
+  const [priceEdit, setPriceEdit] = useState<Record<string, string>>({});
+  const sendSuggestion = async (o: Offer) => {
+    const raw = priceEdit[o.id];
+    const price = raw != null && raw.trim() !== '' ? Number(raw.replace(/\D/g, '')) : null;
+    const what = price ?? o.suggested_price;
+    if (!window.confirm(what ? `¿Enviar el precio ${clp(what)} por DM?` : '¿Enviar "pasamos, muchas gracias" por DM?')) return;
+    setSending(o.id);
+    setError('');
+    try {
+      await callApi({ action: 'send_suggestion', offer_id: o.id, price });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(null);
+    }
   };
 
   const setStatus = async (id: string, status: OfferStatus) => {
@@ -202,6 +222,33 @@ export default function OffersTab({ offers, prices, settings, onChange, onQuote,
                     {o.our_price != null && (
                       <div className="text-xs text-gray-500 mt-1 whitespace-nowrap">
                         Ofreciste {clp(Number(o.our_price))}{o.accepted_at ? ' · aceptó ✓' : ''}
+                        {(o.auto_step === 'precio' || o.auto_step === 'pasamos') && <span className="ml-1 text-[#00A84E]" title="Respuesta del panel">· auto</span>}
+                      </div>
+                    )}
+                    {o.our_price == null && o.auto_step === 'falta' && <div className="text-xs text-gray-500 mt-1">Pedí los datos que faltan</div>}
+                    {o.our_price == null && o.auto_step === 'caja' && <div className="text-xs text-gray-500 mt-1">Pregunté si tiene caja</div>}
+                    {o.our_price == null && o.ig_igsid && o.status !== 'descartada' && o.status !== 'comprada' && (o.suggested_price != null || o.suggested_pass) && (
+                      <div className="mt-2 rounded-lg bg-[#00D563]/10 p-2 space-y-1 min-w-40">
+                        <div className="text-xs text-[#00A84E] font-medium">
+                          Sugerido: {o.suggested_pass ? 'pasamos' : clp(o.suggested_price)}
+                        </div>
+                        <div className="flex gap-1">
+                          {!o.suggested_pass && (
+                            <input
+                              placeholder={o.suggested_price != null ? Number(o.suggested_price).toLocaleString('es-CL') : ''}
+                              value={priceEdit[o.id] ?? ''}
+                              onChange={(e) => setPriceEdit({ ...priceEdit, [o.id]: e.target.value })}
+                              className="w-24 rounded border px-1.5 py-0.5 text-xs"
+                            />
+                          )}
+                          <button
+                            disabled={sending === o.id}
+                            onClick={() => sendSuggestion(o)}
+                            className="rounded bg-[#00D563] text-white text-xs font-medium px-2 py-0.5 disabled:opacity-50"
+                          >
+                            {sending === o.id ? 'Enviando…' : 'Enviar'}
+                          </button>
+                        </div>
                       </div>
                     )}
                     {o.trade_id != null && <div className="text-xs text-[#00A84E] whitespace-nowrap">Compra N° {o.trade_id}</div>}
