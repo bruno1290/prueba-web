@@ -1,17 +1,18 @@
 // Acciones del panel: conectar la cuenta, sincronizar conversaciones y responder DMs.
 // Solo para el admin del panel (se revisa is_admin() con la sesión del usuario).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cors, freshToken, getConfig, graph, isFacebookToken, json, serviceClient, setError, storeMessage } from '../_shared/ig.ts';
+import { cors, freshToken, getConfig, graph, isFacebookToken, json, sendText, serviceClient, setError, storeMessage } from '../_shared/ig.ts';
 import { offersFromAllChats } from '../_shared/offer-store.ts';
+import { runAutoReplies, sendSuggestion } from '../_shared/auto-reply.ts';
 
 const DAY = 86_400_000;
 
 type Channel = 'instagram' | 'messenger';
 
-async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: string, channel: Channel = 'instagram') {
+async function sync(sb: ReturnType<typeof serviceClient>, token: string, me: string, channel: Channel = 'instagram', pages = 4) {
   let url = `/${me}/conversations?platform=${channel}&limit=25&fields=id,updated_time,participants,messages.limit(25){id,created_time,from,to,message,attachments}`;
   let nuevos = 0;
-  for (let page = 0; page < 4 && url; page++) {
+  for (let page = 0; page < pages && url; page++) {
     const res = await graph(url, token);
     for (const conv of res.data ?? []) {
       const other = (conv.participants?.data ?? []).find((p: any) => String(p.id) !== me);
@@ -51,28 +52,57 @@ async function syncMessenger(sb: ReturnType<typeof serviceClient>, cfg: Awaited<
 
 /** Después de sincronizar, busca ofertas nuevas en los chats (un error aquí no corta la sincronización). */
 async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string | null, me: string | null, cfg?: Awaited<ReturnType<typeof getConfig>>) {
+  // Solo se revisan los chats con movimiento desde la sincronización anterior (con 15 min de margen).
+  const prev = [cfg?.last_sync_at, cfg?.page_last_sync_at].filter(Boolean).sort()[0];
+  const changedSince = prev ? new Date(Date.parse(prev as string) - 15 * 60_000).toISOString() : null;
   let nuevos = token && me ? await sync(sb, token, me) : 0;
   let messenger: string | null = null;
   if (cfg?.page_token) {
     try { nuevos += await syncMessenger(sb, cfg); } catch (e) { messenger = (e as Error).message; }
   }
-  const ofertas = await offersFromAllChats(sb).catch(() => 0);
+  const ofertas = await offersFromAllChats(sb, changedSince).catch(() => 0);
   if (messenger) await setError(sb, `Messenger: ${messenger}`);
+  // Precios sugeridos (sin mandar nada: los envíos automáticos solo salen en la revisión automática).
+  if (cfg) await runAutoReplies(sb, cfg, { send: false }).catch(() => null);
   return { nuevos, ofertas, messenger };
+}
+
+/** Lo que corre cada 5 minutos con las respuestas automáticas encendidas: sincroniza los últimos chats, detecta ofertas y responde las seguras. */
+async function cron(sb: ReturnType<typeof serviceClient>, cfg: Awaited<ReturnType<typeof getConfig>>) {
+  const out: Record<string, unknown> = {};
+  // Solo los chats con movimiento desde la revisión anterior (con 15 min de margen), para no pasarse del tiempo de CPU.
+  const prev = [cfg.last_sync_at, cfg.page_last_sync_at].filter(Boolean).sort()[0];
+  const changedSince = prev ? new Date(Date.parse(prev as string) - 15 * 60_000).toISOString() : null;
+  try {
+    if (cfg.access_token && cfg.ig_user_id) {
+      const token = await freshToken(sb, cfg);
+      out.nuevos = await sync(sb, token, cfg.ig_user_id, 'instagram', 1);
+    }
+  } catch (e) { out.error_ig = (e as Error).message; }
+  try {
+    if (cfg.page_token && cfg.page_id) out.nuevos_msgr = await sync(sb, cfg.page_token, cfg.page_id, 'messenger', 1);
+  } catch (e) { out.error_msgr = (e as Error).message; }
+  out.ofertas = await offersFromAllChats(sb, changedSince, 20).catch(() => 0);
+  out.auto = await runAutoReplies(sb, cfg, { send: true }).catch((e) => ({ error: (e as Error).message }));
+  return out;
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
-  const sb = serviceClient();
   let body: any = {};
   try { body = await req.json(); } catch { /* vacío */ }
+  const sb = serviceClient();
 
-  // Sincronización automática (pg_cron cada 10 minutos): solo 'sync', con la clave guardada en ig_config.
+  // Revisiones automáticas (pg_cron: dms-sync 3 veces al día, auto-respuestas cada 5 min si está encendido): 'sync' o 'cron', con la clave guardada en ig_config.
+  // 'cron' sincroniza los últimos chats, detecta ofertas y manda las respuestas automáticas.
   const cronKey = req.headers.get('x-cron-key');
   if (cronKey) {
     const { data: k } = await sb.from('ig_config').select('cron_key').eq('id', 1).single();
-    if (!k?.cron_key || k.cron_key !== cronKey || body.action !== 'sync') return json({ error: 'Sin acceso' }, 403);
+    if (!k?.cron_key || k.cron_key !== cronKey || !['sync', 'cron'].includes(body.action)) return json({ error: 'Sin acceso' }, 403);
+    if (body.action === 'cron') {
+      try { return json(await cron(sb, await getConfig(sb))); } catch (e) { return json({ error: (e as Error).message }, 400); }
+    }
   } else {
     const user = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
       global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
@@ -144,36 +174,13 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'send') {
-      const igsid = String(body.igsid ?? '');
-      const text = String(body.text ?? '').trim();
-      if (!igsid || !text) throw new Error('Falta el destinatario o el texto.');
-      if (new TextEncoder().encode(text).length > 1000) throw new Error('El mensaje es muy largo (máx. 1000 caracteres).');
-      const { data: c } = await sb.from('ig_contacts').select('last_inbound_at,channel').eq('igsid', igsid).maybeSingle();
-      const isMsgr = c?.channel === 'messenger';
-      if (!c?.last_inbound_at || Date.now() - Date.parse(c.last_inbound_at) > DAY) {
-        throw new Error(`Pasaron más de 24 horas desde su último mensaje: ${isMsgr ? 'Messenger' : 'Instagram'} solo deja responder desde la app.`);
-      }
-      let r: any;
-      if (isMsgr) {
-        if (!cfg.page_token || !cfg.page_id) throw new Error('Primero conecta la página de Facebook.');
-        r = await graph(`/${cfg.page_id}/messages`, cfg.page_token, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ recipient: { id: igsid }, messaging_type: 'RESPONSE', message: { text } }),
-        });
-      } else {
-        if (!cfg.ig_user_id) throw new Error('Primero conecta la cuenta.');
-        r = await graph(`/${cfg.ig_user_id}/messages`, token, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ recipient: { id: igsid }, message: { text } }),
-        });
-      }
-      await storeMessage(sb, {
-        igsid, direction: 'out', mid: r.message_id ?? crypto.randomUUID(), text, sentAt: new Date().toISOString(),
-        channel: isMsgr ? 'messenger' : 'instagram',
-      });
+      await sendText(sb, cfg, String(body.igsid ?? ''), String(body.text ?? '').trim());
       return json({ ok: true });
+    }
+
+    // Manda la respuesta sugerida de una oferta (o un precio que Bruno ajustó).
+    if (body.action === 'send_suggestion') {
+      return json(await sendSuggestion(sb, cfg, String(body.offer_id ?? ''), body.price != null ? Number(body.price) : null));
     }
 
     return json({ error: 'Acción desconocida' }, 400);

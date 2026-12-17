@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  BarChart3, Calculator, Boxes, Inbox, LineChart, List, LogOut, Megaphone, MessageCircle, RefreshCw, Search, Store, Tags, Upload,
+  BarChart3, Bot, Calculator, Boxes, Inbox, LineChart, List, LogOut, Megaphone, MessageCircle, RefreshCw, Search, Store, Tags, Upload,
   type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -16,10 +16,11 @@ import AdsTab from './AdsTab';
 import StatsTab from './StatsTab';
 import TradesTab, { type TradePrefill } from './TradesTab';
 import CalcTab, { type CalcSeed } from './CalcTab';
+import AutoTab from './AutoTab';
 import { emptyQuote, type QuoteQuery } from './quote';
 import { importWorkbook } from './importExcel';
 
-type Tab = 'marketplace' | 'compras' | 'calculadora' | 'anuncios' | 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
+type Tab = 'auto' | 'marketplace' | 'compras' | 'calculadora' | 'anuncios' | 'stats' | 'dms' | 'cotizar' | 'precios' | 'evolucion' | 'avisos' | 'ofertas';
 
 export default function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('ofertas');
@@ -149,6 +150,7 @@ export default function Dashboard({ email }: { email: string }) {
         { id: 'dms', label: 'DMs', icon: MessageCircle, badge: unread },
         { id: 'marketplace', label: 'Marketplace', icon: Store },
         { id: 'ofertas', label: 'Ofertas', icon: Inbox, badge: newOffers },
+        { id: 'auto', label: 'Respuestas auto', icon: Bot },
         { id: 'cotizar', label: 'Cotizar', icon: Search },
         { id: 'anuncios', label: 'Anuncios', icon: Megaphone },
       ],
@@ -236,6 +238,7 @@ export default function Dashboard({ email }: { email: string }) {
         {tab === 'compras' && <TradesTab trades={trades} prices={prices} onChange={load} onCalc={openCalc} prefill={tradePrefill} onPrefillUsed={() => setTradePrefill(null)} />}
         {settings && tab === 'calculadora' && <CalcTab prices={prices} trades={trades} settings={settings} seed={calcSeed} onSeedUsed={() => setCalcSeed(null)} />}
         {tab === 'marketplace' && <MarketplaceTab />}
+        {tab === 'auto' && <AutoTab onOpenChat={openChat} />}
         {tab === 'anuncios' && <AdsTab onCountChange={setAdsCount} />}
         {tab === 'dms' && <DmsTab onNewOffer={newOfferFromDm} onUnreadChange={loadUnread} onOffersChange={load} onOpenOffers={() => setTab('ofertas')} openIgsid={chatTarget} />}
       </main>

@@ -33,9 +33,10 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       if (o.battery == null && d.battery) patch.battery = d.battery;
       if (!o.details && d.details) patch.details = d.details;
       if (o.asking_price == null && d.asking_price) patch.asking_price = d.asking_price;
+      if (o.has_box == null && d.has_box != null) patch.has_box = d.has_box;
       return patch;
     };
-    const cols = 'id,ig_igsid,ig_mid,ig_user,storage_gb,battery,details,asking_price';
+    const cols = 'id,ig_igsid,ig_mid,ig_user,storage_gb,battery,details,asking_price,has_box';
 
     // 1) Ya existe (misma conversación, mismo mensaje) o viene de una cotización web con código.
     let { data: existing } = await sb.from('offers').select(cols).eq('ig_mid', d.key_mid).maybeSingle();
@@ -79,6 +80,7 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
       battery: d.battery,
       details: d.details,
       asking_price: d.asking_price,
+      has_box: d.has_box,
       status: 'nueva',
       notes: msgr ? `Detectada automáticamente desde Messenger${contact?.name ? ` (${contact.name})` : ''}` : NOTE,
     }).select('id').maybeSingle();
@@ -90,10 +92,15 @@ export async function offersFromChat(sb: SupabaseClient, igsid: string): Promise
   return created;
 }
 
-/** Revisa todos los chats con mensajes recibidos en la ventana. */
-export async function offersFromAllChats(sb: SupabaseClient): Promise<number> {
+/**
+ * Revisa los chats con mensajes recibidos en la ventana. Con `changedSince` solo los que tuvieron
+ * movimiento desde esa fecha (así la sincronización cada 10 minutos no se pasa del tiempo de CPU).
+ */
+export async function offersFromAllChats(sb: SupabaseClient, changedSince?: string | null, max = 40): Promise<number> {
   const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
-  const { data } = await sb.from('ig_contacts').select('igsid').gte('last_inbound_at', since);
+  let q = sb.from('ig_contacts').select('igsid').gte('last_inbound_at', since);
+  if (changedSince) q = q.gte('last_message_at', changedSince);
+  const { data } = await q.order('last_message_at', { ascending: false }).limit(max);
   let total = 0;
   for (const c of data ?? []) total += await offersFromChat(sb, c.igsid).catch(() => 0);
   return total;

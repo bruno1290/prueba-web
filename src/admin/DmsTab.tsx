@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, PlusCircle, RefreshCw, Send, Settings2, Tag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { callApi } from './igApi';
 import { SUPABASE_URL } from '../lib/supabaseConfig';
 
 interface Contact {
@@ -50,17 +51,6 @@ const when = (iso: string | null) => {
     ? d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
 };
-
-async function callApi(body: Record<string, unknown>) {
-  const { data, error } = await supabase.functions.invoke('instagram-api', { body });
-  if (error) {
-    // El mensaje real viene en el cuerpo de la respuesta.
-    const ctx = (error as { context?: Response }).context;
-    const j = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error(j?.error ?? error.message);
-  }
-  return data;
-}
 
 interface ChatOffer {
   id: string;
@@ -334,7 +324,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
         {status.page_name
           ? <span>· Messenger: <b className="text-gray-800">{status.page_name}</b></span>
           : <button onClick={() => setSetup(true)} className="text-[#2F6BDB] hover:underline">· Conectar Messenger</button>}
-        {status.last_sync_at && <span title="Se sincroniza solo cada 10 minutos">· sincronizado {when(status.last_sync_at)} (automático cada 10 min)</span>}
+        {status.last_sync_at && <span title="Se sincroniza solo 3 veces al día (cada 5 min con respuestas automáticas encendidas)">· sincronizado {when(status.last_sync_at)} (automático)</span>}
         <span>· {status.last_webhook_at ? `último aviso en vivo ${when(status.last_webhook_at)}` : 'aún no llegan avisos en vivo'}</span>
         <button onClick={() => sync()} disabled={busy} className="inline-flex items-center gap-1 text-gray-700 hover:text-[#00D563] disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Sincronizar
