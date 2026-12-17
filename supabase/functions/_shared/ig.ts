@@ -35,6 +35,8 @@ export interface IgConfig {
   page_id: string | null;
   page_token: string | null;
   page_name: string | null;
+  last_sync_at: string | null;
+  page_last_sync_at: string | null;
 }
 
 export async function getConfig(sb: SupabaseClient): Promise<IgConfig> {
