@@ -52,12 +52,15 @@ async function syncMessenger(sb: ReturnType<typeof serviceClient>, cfg: Awaited<
 
 /** Después de sincronizar, busca ofertas nuevas en los chats (un error aquí no corta la sincronización). */
 async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string | null, me: string | null, cfg?: Awaited<ReturnType<typeof getConfig>>) {
+  // Solo se revisan los chats con movimiento desde la sincronización anterior (con 15 min de margen).
+  const prev = [cfg?.last_sync_at, cfg?.page_last_sync_at].filter(Boolean).sort()[0];
+  const changedSince = prev ? new Date(Date.parse(prev as string) - 15 * 60_000).toISOString() : null;
   let nuevos = token && me ? await sync(sb, token, me) : 0;
   let messenger: string | null = null;
   if (cfg?.page_token) {
     try { nuevos += await syncMessenger(sb, cfg); } catch (e) { messenger = (e as Error).message; }
   }
-  const ofertas = await offersFromAllChats(sb).catch(() => 0);
+  const ofertas = await offersFromAllChats(sb, changedSince).catch(() => 0);
   if (messenger) await setError(sb, `Messenger: ${messenger}`);
   // Precios sugeridos (sin mandar nada: los envíos automáticos solo salen en la revisión cada 3 minutos).
   if (cfg) await runAutoReplies(sb, cfg, { send: false }).catch(() => null);
@@ -67,6 +70,9 @@ async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string
 /** Lo que corre cada 3 minutos: sincroniza los últimos chats, detecta ofertas y responde las seguras. */
 async function cron(sb: ReturnType<typeof serviceClient>, cfg: Awaited<ReturnType<typeof getConfig>>) {
   const out: Record<string, unknown> = {};
+  // Solo los chats con movimiento desde la revisión anterior (con 15 min de margen), para no pasarse del tiempo de CPU.
+  const prev = [cfg.last_sync_at, cfg.page_last_sync_at].filter(Boolean).sort()[0];
+  const changedSince = prev ? new Date(Date.parse(prev as string) - 15 * 60_000).toISOString() : null;
   try {
     if (cfg.access_token && cfg.ig_user_id) {
       const token = await freshToken(sb, cfg);
@@ -76,7 +82,7 @@ async function cron(sb: ReturnType<typeof serviceClient>, cfg: Awaited<ReturnTyp
   try {
     if (cfg.page_token && cfg.page_id) out.nuevos_msgr = await sync(sb, cfg.page_token, cfg.page_id, 'messenger', 1);
   } catch (e) { out.error_msgr = (e as Error).message; }
-  out.ofertas = await offersFromAllChats(sb, 2).catch(() => 0);
+  out.ofertas = await offersFromAllChats(sb, changedSince, 20).catch(() => 0);
   out.auto = await runAutoReplies(sb, cfg, { send: true }).catch((e) => ({ error: (e as Error).message }));
   return out;
 }

@@ -84,7 +84,7 @@ export async function runAutoReplies(sb: SupabaseClient, cfg: IgConfig, opts: { 
   const { conf, rules } = await loadAll(sb);
   const week = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
   const { data, error } = await sb.from('offers').select(OFFER_COLS)
-    .in('status', ['nueva', 'negociando']).is('our_price', null).gte('received_at', week).limit(300);
+    .in('status', ['nueva', 'negociando']).is('our_price', null).gte('received_at', week).order('received_at', { ascending: false }).limit(120);
   if (error) throw new Error(error.message);
   const offers = (data ?? []) as OfferRow[];
   const sum: AutoSummary = { sugeridas: 0, enviadas: 0, detalle: [] };
