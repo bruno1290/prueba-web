@@ -51,12 +51,15 @@ async function syncMessenger(sb: ReturnType<typeof serviceClient>, cfg: Awaited<
 
 /** Después de sincronizar, busca ofertas nuevas en los chats (un error aquí no corta la sincronización). */
 async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string | null, me: string | null, cfg?: Awaited<ReturnType<typeof getConfig>>) {
+  // Solo se revisan los chats con movimiento desde la sincronización anterior (con 15 min de margen).
+  const prev = [cfg?.last_sync_at, cfg?.page_last_sync_at].filter(Boolean).sort()[0];
+  const changedSince = prev ? new Date(Date.parse(prev as string) - 15 * 60_000).toISOString() : null;
   let nuevos = token && me ? await sync(sb, token, me) : 0;
   let messenger: string | null = null;
   if (cfg?.page_token) {
     try { nuevos += await syncMessenger(sb, cfg); } catch (e) { messenger = (e as Error).message; }
   }
-  const ofertas = await offersFromAllChats(sb).catch(() => 0);
+  const ofertas = await offersFromAllChats(sb, changedSince).catch(() => 0);
   if (messenger) await setError(sb, `Messenger: ${messenger}`);
   return { nuevos, ofertas, messenger };
 }
