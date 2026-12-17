@@ -123,7 +123,9 @@ async function followDeal(sb: SupabaseClient, offerId: string, msgs: ChatMsg[]) 
     patch.price_at = deal.price_at;
   }
   const acc = deal.accepted_at ? new Date(deal.accepted_at).toISOString() : null;
-  if (acc !== (o.accepted_at ? new Date(o.accepted_at).toISOString() : null)) patch.accepted_at = acc;
+  const had = o.accepted_at ? new Date(o.accepted_at).toISOString() : null;
+  // Una aceptación ya guardada (a mano o de antes) solo se borra si hubo un precio nuevo.
+  if (acc ? acc !== had : had && patch.our_price) patch.accepted_at = acc;
   if (deal.comuna && !o.comuna) patch.comuna = deal.comuna;
   if (deal.pickup_note && deal.pickup_note !== o.pickup_note) patch.pickup_note = deal.pickup_note;
   if (deal.our_price && o.status === 'nueva') patch.status = 'negociando';

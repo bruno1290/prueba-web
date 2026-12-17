@@ -85,25 +85,26 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
   let body: any = {};
-  try { body = await req.clone().json(); } catch { /* vacío */ }
-
-  // Revisión automática cada 3 minutos (pg_cron): se identifica con la clave guardada en ig_config.
-  if (body.action === 'cron') {
-    const sb = serviceClient();
-    const cfg = await getConfig(sb);
-    const key = req.headers.get('x-cron-key') ?? '';
-    if (!cfg.cron_key || key !== cfg.cron_key) return json({ error: 'Sin acceso' }, 403);
-    return json(await cron(sb, cfg));
-  }
-
-  const user = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
-    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
-    auth: { persistSession: false },
-  });
-  const { data: admin } = await user.rpc('is_admin');
-  if (admin !== true) return json({ error: 'Sin acceso' }, 403);
-
+  try { body = await req.json(); } catch { /* vacío */ }
   const sb = serviceClient();
+
+  // Revisión automática (pg_cron cada 3 minutos): 'sync' o 'cron', con la clave guardada en ig_config.
+  // 'cron' sincroniza los últimos chats, detecta ofertas y manda las respuestas automáticas.
+  const cronKey = req.headers.get('x-cron-key');
+  if (cronKey) {
+    const { data: k } = await sb.from('ig_config').select('cron_key').eq('id', 1).single();
+    if (!k?.cron_key || k.cron_key !== cronKey || !['sync', 'cron'].includes(body.action)) return json({ error: 'Sin acceso' }, 403);
+    if (body.action === 'cron') {
+      try { return json(await cron(sb, await getConfig(sb))); } catch (e) { return json({ error: (e as Error).message }, 400); }
+    }
+  } else {
+    const user = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+      auth: { persistSession: false },
+    });
+    const { data: admin } = await user.rpc('is_admin');
+    if (admin !== true) return json({ error: 'Sin acceso' }, 403);
+  }
 
   try {
     const cfg = await getConfig(sb);

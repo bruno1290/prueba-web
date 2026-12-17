@@ -6,8 +6,8 @@
   - auto_reply_config: interruptor general, dirección y textos de los mensajes.
   - auto_reply_log: cada mensaje que mandó el sistema (o el error).
   - offers: has_box (si tiene caja), precio sugerido y en qué paso va la respuesta automática.
-  - ig_config.cron_key: clave para que la revisión cada 3 minutos llame a instagram-api.
-  - pg_cron + pg_net: sincroniza los DMs cada 3 minutos (no depende del webhook ni del modo en vivo de Meta).
+  - La sincronización automática (dms-sync) pasa a cada 3 minutos y llama la acción 'cron':
+    sincroniza, detecta ofertas y responde (no depende del webhook ni del modo en vivo de Meta).
 */
 
 CREATE TABLE IF NOT EXISTS price_rules (
@@ -70,8 +70,6 @@ ALTER TABLE offers
   ADD COLUMN IF NOT EXISTS auto_step text,
   ADD COLUMN IF NOT EXISTS auto_at timestamptz;
 
-ALTER TABLE ig_config ADD COLUMN IF NOT EXISTS cron_key text NOT NULL DEFAULT encode(extensions.gen_random_bytes(24), 'hex');
-
 -- Tabla inicial, sacada de los precios que Bruno ofreció del 8 al 16 de dic 2026.
 -- Automáticas: las que Bruno dio como regla y los modelos que no compra. El resto, sugerencia.
 INSERT INTO price_rules (model, storage_gb, battery_min, battery_max, box, price, auto, note)
@@ -105,23 +103,27 @@ SELECT * FROM (VALUES
 ) AS v(model, storage_gb, battery_min, battery_max, box, price, auto, note)
 WHERE NOT EXISTS (SELECT 1 FROM price_rules);
 
--- Revisión de DMs cada 3 minutos.
-CREATE EXTENSION IF NOT EXISTS pg_net;
-CREATE EXTENSION IF NOT EXISTS pg_cron;
-
-DO $$
+-- Revisión de DMs: la sincronización automática (dms-sync, migración 20261217010000) pasa de 10 a 3 minutos
+-- y ahora llama la acción 'cron' (sincroniza, detecta ofertas y manda las respuestas automáticas).
+CREATE OR REPLACE FUNCTION public.ig_cron_sync() RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE k text; rid bigint;
 BEGIN
-  PERFORM cron.unschedule('dropped-revisar-dms') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'dropped-revisar-dms');
-  PERFORM cron.schedule('dropped-revisar-dms', '*/3 * * * *', $cron$
-    SELECT net.http_post(
-      url := 'https://elsjishqbtmgulevitwm.supabase.co/functions/v1/instagram-api',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'Authorization', 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsc2ppc2hxYnRtZ3VsZXZpdHdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NzI3NjUsImV4cCI6MjExMjI0ODc2NX0.PX8e4mGPertD_KSoE0mjDO9gDb9KcDwmTyxeiPBFFLA',
-        'x-cron-key', (SELECT cron_key FROM public.ig_config WHERE id = 1)
-      ),
-      body := '{"action":"cron"}'::jsonb,
-      timeout_milliseconds := 120000
-    );
-  $cron$);
-END $$;
+  SELECT cron_key INTO k FROM ig_config WHERE id = 1 AND (access_token IS NOT NULL OR page_token IS NOT NULL);
+  IF k IS NULL THEN RETURN NULL; END IF;
+  SELECT net.http_post(
+    url := 'https://elsjishqbtmgulevitwm.supabase.co/functions/v1/instagram-api',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsc2ppc2hxYnRtZ3VsZXZpdHdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NzI3NjUsImV4cCI6MjExMjI0ODc2NX0.PX8e4mGPertD_KSoE0mjDO9gDb9KcDwmTyxeiPBFFLA',
+      'x-cron-key', k
+    ),
+    body := '{"action":"cron"}'::jsonb,
+    timeout_milliseconds := 120000
+  ) INTO rid;
+  RETURN rid;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.ig_cron_sync() FROM PUBLIC, anon, authenticated;
+
+SELECT cron.schedule('dms-sync', '*/3 * * * *', 'SELECT public.ig_cron_sync()');
