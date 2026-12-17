@@ -64,16 +64,23 @@ async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
-  const user = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
-    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
-    auth: { persistSession: false },
-  });
-  const { data: admin } = await user.rpc('is_admin');
-  if (admin !== true) return json({ error: 'Sin acceso' }, 403);
-
   const sb = serviceClient();
   let body: any = {};
   try { body = await req.json(); } catch { /* vacío */ }
+
+  // Sincronización automática (pg_cron cada 10 minutos): solo 'sync', con la clave guardada en ig_config.
+  const cronKey = req.headers.get('x-cron-key');
+  if (cronKey) {
+    const { data: k } = await sb.from('ig_config').select('cron_key').eq('id', 1).single();
+    if (!k?.cron_key || k.cron_key !== cronKey || body.action !== 'sync') return json({ error: 'Sin acceso' }, 403);
+  } else {
+    const user = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+      auth: { persistSession: false },
+    });
+    const { data: admin } = await user.rpc('is_admin');
+    if (admin !== true) return json({ error: 'Sin acceso' }, 403);
+  }
 
   try {
     const cfg = await getConfig(sb);
