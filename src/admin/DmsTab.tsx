@@ -324,7 +324,7 @@ export default function DmsTab({ onNewOffer, onUnreadChange, onOffersChange, onO
         {status.page_name
           ? <span>· Messenger: <b className="text-gray-800">{status.page_name}</b></span>
           : <button onClick={() => setSetup(true)} className="text-[#2F6BDB] hover:underline">· Conectar Messenger</button>}
-        {status.last_sync_at && <span title="Se sincroniza solo cada 3 minutos">· sincronizado {when(status.last_sync_at)} (automático cada 3 min)</span>}
+        {status.last_sync_at && <span title="Se sincroniza solo 3 veces al día (cada 5 min con respuestas automáticas encendidas)">· sincronizado {when(status.last_sync_at)} (automático)</span>}
         <span>· {status.last_webhook_at ? `último aviso en vivo ${when(status.last_webhook_at)}` : 'aún no llegan avisos en vivo'}</span>
         <button onClick={() => sync()} disabled={busy} className="inline-flex items-center gap-1 text-gray-700 hover:text-[#00D563] disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Sincronizar

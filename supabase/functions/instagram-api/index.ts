@@ -62,12 +62,12 @@ async function syncAndDetect(sb: ReturnType<typeof serviceClient>, token: string
   }
   const ofertas = await offersFromAllChats(sb, changedSince).catch(() => 0);
   if (messenger) await setError(sb, `Messenger: ${messenger}`);
-  // Precios sugeridos (sin mandar nada: los envíos automáticos solo salen en la revisión cada 3 minutos).
+  // Precios sugeridos (sin mandar nada: los envíos automáticos solo salen en la revisión automática).
   if (cfg) await runAutoReplies(sb, cfg, { send: false }).catch(() => null);
   return { nuevos, ofertas, messenger };
 }
 
-/** Lo que corre cada 3 minutos: sincroniza los últimos chats, detecta ofertas y responde las seguras. */
+/** Lo que corre cada 5 minutos con las respuestas automáticas encendidas: sincroniza los últimos chats, detecta ofertas y responde las seguras. */
 async function cron(sb: ReturnType<typeof serviceClient>, cfg: Awaited<ReturnType<typeof getConfig>>) {
   const out: Record<string, unknown> = {};
   // Solo los chats con movimiento desde la revisión anterior (con 15 min de margen), para no pasarse del tiempo de CPU.
@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { /* vacío */ }
   const sb = serviceClient();
 
-  // Revisión automática (pg_cron cada 3 minutos): 'sync' o 'cron', con la clave guardada en ig_config.
+  // Revisiones automáticas (pg_cron: dms-sync 3 veces al día, auto-respuestas cada 5 min si está encendido): 'sync' o 'cron', con la clave guardada en ig_config.
   // 'cron' sincroniza los últimos chats, detecta ofertas y manda las respuestas automáticas.
   const cronKey = req.headers.get('x-cron-key');
   if (cronKey) {

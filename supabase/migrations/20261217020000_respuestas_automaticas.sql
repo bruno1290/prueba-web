@@ -6,8 +6,9 @@
   - auto_reply_config: interruptor general, dirección y textos de los mensajes.
   - auto_reply_log: cada mensaje que mandó el sistema (o el error).
   - offers: has_box (si tiene caja), precio sugerido y en qué paso va la respuesta automática.
-  - La sincronización automática (dms-sync) pasa a cada 3 minutos y llama la acción 'cron':
-    sincroniza, detecta ofertas y responde (no depende del webhook ni del modo en vivo de Meta).
+  - Job 'auto-respuestas' cada 5 minutos, solo con el interruptor encendido: llama la acción 'cron'
+    (sincroniza, detecta ofertas y responde). No depende del webhook ni del modo en vivo de Meta.
+    La sincronización general (dms-sync, 3 veces al día) no cambia.
 */
 
 CREATE TABLE IF NOT EXISTS price_rules (
@@ -103,12 +104,14 @@ SELECT * FROM (VALUES
 ) AS v(model, storage_gb, battery_min, battery_max, box, price, auto, note)
 WHERE NOT EXISTS (SELECT 1 FROM price_rules);
 
--- Revisión de DMs: la sincronización automática (dms-sync, migración 20261217010000) pasa de 10 a 3 minutos
--- y ahora llama la acción 'cron' (sincroniza, detecta ofertas y manda las respuestas automáticas).
-CREATE OR REPLACE FUNCTION public.ig_cron_sync() RETURNS bigint
+-- Respuestas automáticas: el job dms-sync (3 veces al día, como pidió Bruno) no se toca.
+-- Aparte, 'auto-respuestas' corre cada 5 minutos pero solo llama a la función si el interruptor
+-- de respuestas automáticas está encendido. Apagado, no hace nada.
+CREATE OR REPLACE FUNCTION public.ig_cron_auto() RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE k text; rid bigint;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM auto_reply_config WHERE id = 1 AND enabled) THEN RETURN NULL; END IF;
   SELECT cron_key INTO k FROM ig_config WHERE id = 1 AND (access_token IS NOT NULL OR page_token IS NOT NULL);
   IF k IS NULL THEN RETURN NULL; END IF;
   SELECT net.http_post(
@@ -124,6 +127,6 @@ BEGIN
   RETURN rid;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.ig_cron_sync() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.ig_cron_auto() FROM PUBLIC, anon, authenticated;
 
-SELECT cron.schedule('dms-sync', '*/3 * * * *', 'SELECT public.ig_cron_sync()');
+SELECT cron.schedule('auto-respuestas', '*/5 * * * *', 'SELECT public.ig_cron_auto()');

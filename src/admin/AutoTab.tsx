@@ -117,7 +117,7 @@ export default function AutoTab({ onOpenChat }: Props) {
           <div>
             <div className="font-semibold text-gray-900">Responder solo los casos seguros</div>
             <p className="text-sm text-gray-500 mt-1">
-              Cada 3 minutos el panel revisa tus DMs. Si una oferta calza con una regla marcada "Auto", manda el precio (o "pasamos") con tus palabras.
+              Con esto encendido, el panel revisa tus DMs cada 5 minutos (apagado, solo 3 veces al día). Si una oferta calza con una regla marcada "Auto", manda el precio (o "pasamos") con tus palabras.
               Si falta la capacidad, la batería o si tiene caja, lo pregunta una vez. Nunca responde si ya escribiste tú en ese chat,
               si el cliente menciona detalles (trizaduras, piezas cambiadas, bloqueo) o si pide un precio.
             </p>
