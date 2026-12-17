@@ -315,12 +315,37 @@ export function findComuna(text: string): string | null {
  * Lee la conversación desde que el cliente nombró el equipo y sigue el trato:
  * el último precio que ofreció Dropped, si el cliente aceptó (y no se arrepintió) y si ya se pagó.
  */
+/** Monto que pide el cliente cuando Bruno le pregunta "¿cuánto te acomoda?" ("pucha ideal 500?", "unos 200 mil"). */
+export function findCounter(text: string): number | null {
+  if (text.length > 60 || /%|gb\b|gigas|bater/i.test(text)) return null;
+  const m = text.match(/\b(\d{1,3}(?:\.\d{3})+|\d{2,4})\s*(mil|lucas|luquitas|k)?\b/i);
+  if (!m) return null;
+  if (!m[2] && /^(64|128|256|512)$/.test(m[1])) return null;
+  let n = Number(m[1].replace(/\./g, ''));
+  if (n < 5000) n *= 1000;
+  return n >= 20_000 && n <= 3_000_000 ? n : null;
+}
+
+/** Bruno acepta el monto que pidió el cliente ("me tinca", "dale", "trato"). */
+const WE_ACCEPT = /^(me tinca|dale+|listo+|trato( hecho)?|perfecto+|ok+|okey|de acuerdo|hag[aá]moslo|cerramos|va+mos|bac+[aá]+n+)\b/i;
+
 export function analyzeDeal(msgs: ChatMsg[]): Deal {
   const deal: Deal = { our_price: null, price_at: null, accepted_at: null, accept_text: null, bought_at: null, comuna: null, pickup_note: null };
   const sorted = [...msgs].filter((m) => m.text && m.text.trim()).sort((a, b) => a.sent_at.localeCompare(b.sent_at));
+  let counter: number | null = null; // último monto que pidió el cliente
+  let asked = false; // Bruno le preguntó cuánto quiere
   for (const m of sorted) {
     const text = m.text!.trim();
     if (m.direction === 'out') {
+      // Bruno acepta la contraoferta del cliente: ese monto pasa a ser el precio acordado.
+      if (counter && !deal.accepted_at && WE_ACCEPT.test(text) && !findOurPrice(text)) {
+        deal.our_price = counter;
+        deal.price_at = m.sent_at;
+        deal.accepted_at = m.sent_at;
+        deal.accept_text = `Aceptaste ${counter.toLocaleString('es-CL')}: ${text}`.slice(0, 200);
+        counter = null;
+        continue;
+      }
       const p = findOurPrice(text);
       if (p) {
         // Un precio nuevo reinicia el trato (si ya habían aceptado otro valor, vale el último).
@@ -333,12 +358,14 @@ export function analyzeDeal(msgs: ChatMsg[]): Deal {
           }
         }
       }
+      if (/cu[aá]nto|acomoda|dispuest[oa]|esperas|pides|pretendes/i.test(text)) asked = true;
       if (deal.accepted_at && OUR_PAID.test(text)) deal.bought_at ??= m.sent_at;
       continue;
     }
     // Mensajes del cliente.
     const comuna = findComuna(text);
     if (comuna) deal.comuna = comuna;
+    if (!deal.accepted_at && asked) counter = findCounter(text) ?? counter;
     if (!deal.our_price) continue;
     if (REJECT.test(text)) {
       if (!deal.bought_at) {
